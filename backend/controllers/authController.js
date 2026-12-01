@@ -1,20 +1,35 @@
+
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
 const {
     createUser,
     findUserByEmail,
-     findUserById
+    findUserById
 } = require("../models/userModel");
 
 const signup = async (req, res, next) => {
     try {
         const { name, email, password } = req.body;
 
-        if (!name || !email || !password) {
+        if (
+            typeof name !== "string" ||
+            typeof email !== "string" ||
+            typeof password !== "string" ||
+            !name.trim() ||
+            !email.trim() ||
+            !password
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "Name, email and password are required"
+                message: "Valid name, email and password are required"
+            });
+        }
+
+        if (Buffer.byteLength(password, "utf8") > 72) {
+            return res.status(400).json({
+                success: false,
+                message: "Password cannot exceed 72 bytes"
             });
         }
 
@@ -66,10 +81,22 @@ const login = async (req, res, next) => {
     try {
         const { email, password } = req.body;
 
-        if (!email || !password) {
+        if (
+            typeof email !== "string" ||
+            typeof password !== "string" ||
+            !email.trim() ||
+            !password
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "Email and password are required"
+                message: "Valid email and password are required"
+            });
+        }
+
+        if (Buffer.byteLength(password, "utf8") > 72) {
+            return res.status(400).json({
+                success: false,
+                message: "Password cannot exceed 72 bytes"
             });
         }
 
@@ -141,7 +168,6 @@ const getProfile = async (req, res, next) => {
         next(error);
     }
 };
-
 
 module.exports = {
     signup,
