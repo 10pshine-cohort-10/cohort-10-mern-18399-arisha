@@ -6,7 +6,11 @@ const initializeDatabase = require("./config/initDb");
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+const authRoutes = require("./routes/authRoutes");
+
 app.use(express.json());
+
+app.use('/api/auth', authRoutes);
 
 app.get("/", (req, res) => {
     res.send("Notes App Backend is running!");
