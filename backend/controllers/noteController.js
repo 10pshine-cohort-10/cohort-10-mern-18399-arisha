@@ -1,3 +1,4 @@
+
 const {
     createNote,
     getNotesByUserId,
@@ -6,14 +7,28 @@ const {
     deleteNote
 } = require("../models/noteModel");
 
+// Validate PostgreSQL INTEGER IDs (positive 32-bit integers)
+const isValidNoteId = (id) => {
+    return (
+        typeof id === "string" &&
+        /^[1-9]\d*$/.test(id) &&
+        Number.isSafeInteger(Number(id)) &&
+        Number(id) <= 2147483647
+    );
+};
+
 const createNoteController = async (req, res, next) => {
     try {
-        const { title, content } = req.body;
+        const { title, content } = req.body || {};
 
-        if (typeof title !== "string" || !title.trim()) {
+        if (
+            typeof title !== "string" ||
+            !title.trim() ||
+            title.trim().length > 255
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "A valid note title is required"
+                message: "A valid note title of at most 255 characters is required"
             });
         }
 
@@ -58,7 +73,16 @@ const getNotesController = async (req, res, next) => {
 
 const getNoteController = async (req, res, next) => {
     try {
-        const note = await getNoteById(req.params.id, req.user.id);
+        const { id } = req.params;
+
+        if (!isValidNoteId(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid note ID"
+            });
+        }
+
+        const note = await getNoteById(id, req.user.id);
 
         if (!note) {
             return res.status(404).json({
@@ -80,21 +104,30 @@ const getNoteController = async (req, res, next) => {
 
 const updateNoteController = async (req, res, next) => {
     try {
-        const { title, content } = req.body;
+        const { id } = req.params;
+        const { title, content } = req.body || {};
+
+        if (!isValidNoteId(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid note ID"
+            });
+        }
 
         if (
             typeof title !== "string" ||
             !title.trim() ||
+            title.trim().length > 255 ||
             typeof content !== "string"
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Valid title and content are required"
+                message: "Valid title (maximum 255 characters) and content are required"
             });
         }
 
         const note = await updateNote(
-            req.params.id,
+            id,
             req.user.id,
             title.trim(),
             content
@@ -120,7 +153,16 @@ const updateNoteController = async (req, res, next) => {
 
 const deleteNoteController = async (req, res, next) => {
     try {
-        const note = await deleteNote(req.params.id, req.user.id);
+        const { id } = req.params;
+
+        if (!isValidNoteId(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid note ID"
+            });
+        }
+
+        const note = await deleteNote(id, req.user.id);
 
         if (!note) {
             return res.status(404).json({

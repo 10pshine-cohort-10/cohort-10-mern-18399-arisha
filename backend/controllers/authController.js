@@ -10,7 +10,7 @@ const {
 
 const signup = async (req, res, next) => {
     try {
-        const { name, email, password } = req.body;
+        const { name, email, password } = req.body || {};
 
         if (
             typeof name !== "string" ||
@@ -23,6 +23,25 @@ const signup = async (req, res, next) => {
             return res.status(400).json({
                 success: false,
                 message: "Valid name, email and password are required"
+            });
+        }
+
+        const normalizedName = name.trim();
+        const normalizedEmail = email.trim().toLowerCase();
+
+        if (normalizedName.length > 100 || normalizedEmail.length > 255) {
+            return res.status(400).json({
+                success: false,
+                message: "Name cannot exceed 100 characters and email cannot exceed 255 characters"
+            });
+        }
+
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+        if (!emailRegex.test(normalizedEmail)) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide a valid email address"
             });
         }
 
@@ -40,8 +59,6 @@ const signup = async (req, res, next) => {
             });
         }
 
-        const normalizedEmail = email.trim().toLowerCase();
-
         const existingUser = await findUserByEmail(normalizedEmail);
 
         if (existingUser) {
@@ -54,7 +71,7 @@ const signup = async (req, res, next) => {
         const hashedPassword = await bcrypt.hash(password, 12);
 
         const user = await createUser(
-            name.trim(),
+            normalizedName,
             normalizedEmail,
             hashedPassword
         );
@@ -79,7 +96,7 @@ const signup = async (req, res, next) => {
 
 const login = async (req, res, next) => {
     try {
-        const { email, password } = req.body;
+        const { email, password } = req.body || {};
 
         if (
             typeof email !== "string" ||
@@ -93,14 +110,21 @@ const login = async (req, res, next) => {
             });
         }
 
+        const normalizedEmail = email.trim().toLowerCase();
+
+        if (normalizedEmail.length > 255) {
+            return res.status(400).json({
+                success: false,
+                message: "Email cannot exceed 255 characters"
+            });
+        }
+
         if (Buffer.byteLength(password, "utf8") > 72) {
             return res.status(400).json({
                 success: false,
                 message: "Password cannot exceed 72 bytes"
             });
         }
-
-        const normalizedEmail = email.trim().toLowerCase();
 
         const user = await findUserByEmail(normalizedEmail);
 
