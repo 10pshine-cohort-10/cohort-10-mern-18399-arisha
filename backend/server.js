@@ -1,12 +1,29 @@
 require("dotenv").config();
+
+const jwtSecret = process.env.JWT_SECRET;
+
+if (
+    !jwtSecret ||
+    jwtSecret.length < 32 ||
+    jwtSecret === "My_secret_key"
+) {
+    console.error("JWT_SECRET is missing, too short, or using an example value.");
+    process.exit(1);
+}
+
 const express = require("express");
-const cors = require("cors");
 const pool = require("./config/db");
 const initializeDatabase = require("./config/initDb");
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+const authRoutes = require("./routes/authRoutes");
+const noteRoutes = require("./routes/noteRoutes");
+
 app.use(express.json());
+
+app.use('/api/auth', authRoutes);
+app.use('/api/notes', noteRoutes);
 
 app.get("/", (req, res) => {
     res.send("Notes App Backend is running!");
