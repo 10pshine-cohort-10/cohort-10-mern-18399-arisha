@@ -29,9 +29,9 @@ const signup = async (req, res, next) => {
         const normalizedEmail = email.trim().toLowerCase();
 
         if (
-    Array.from(normalizedName).length > 100 ||
-    normalizedEmail.length > 255
-) {
+            Array.from(normalizedName).length > 100 ||
+            Array.from(normalizedEmail).length > 255
+           ) {
             return res.status(400).json({
                 success: false,
                 message: "Name cannot exceed 100 characters and email cannot exceed 255 characters"
@@ -114,7 +114,7 @@ const login = async (req, res, next) => {
 
         const normalizedEmail = email.trim().toLowerCase();
 
-        if (normalizedEmail.length > 255) {
+        if (Array.from(normalizedEmail).length > 255) {
             return res.status(400).json({
                 success: false,
                 message: "Email cannot exceed 255 characters"
