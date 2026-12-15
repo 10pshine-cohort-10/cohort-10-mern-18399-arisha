@@ -1,0 +1,18 @@
+const pino = require("pino");
+
+const logger = pino({
+    level: process.env.LOG_LEVEL || "info",
+    redact: {
+        paths: [
+            "req.headers.authorization",
+            "req.headers.cookie",
+            "password",
+            "req.body.password",
+            "res.body.token"
+        ],
+        censor: "[REDACTED]"
+    },
+    timestamp: pino.stdTimeFunctions.isoTime
+});
+
+module.exports = logger;

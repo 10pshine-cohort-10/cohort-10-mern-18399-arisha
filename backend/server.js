@@ -7,35 +7,21 @@ if (
     jwtSecret.length < 32 ||
     jwtSecret === "My_secret_key"
 ) {
-    console.error("JWT_SECRET is missing, too short, or using an example value.");
+    console.error(
+        "JWT_SECRET is missing, too short, or using an example value."
+    );
     process.exit(1);
 }
 
-const express = require("express");
-const pool = require("./config/db");
+const app = require("./app");
+const cors = require("cors");
 const initializeDatabase = require("./config/initDb");
-const app = express();
+
 const PORT = process.env.PORT || 5000;
 
-const authRoutes = require("./routes/authRoutes");
-
-app.use(express.json());
-
-app.use('/api/auth', authRoutes);
-
-app.get("/", (req, res) => {
-    res.send("Notes App Backend is running!");
-});
-
-app.get("/db-test", async (req, res) => {
-    try {
-        const result = await pool.query("SELECT NOW()");
-        res.send("Database connected successfully!");
-    } catch (error) {
-        console.error("Database connection failed:", error.message);
-        res.status(500).send("Database connection failed.");
-    }
-});
+app.use(cors({
+    origin: "http://localhost:5173"
+}));
 
 const startServer = async () => {
     try {
