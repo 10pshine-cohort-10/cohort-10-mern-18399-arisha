@@ -14,9 +14,14 @@ if (
 }
 
 const app = require("./app");
+const cors = require("cors");
 const initializeDatabase = require("./config/initDb");
 
 const PORT = process.env.PORT || 5000;
+
+app.use(cors({
+    origin: "http://localhost:5173"
+}));
 
 const startServer = async () => {
     try {
