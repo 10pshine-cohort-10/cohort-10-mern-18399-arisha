@@ -5,19 +5,58 @@ const app = require("../app");
 const pool = require("../config/db");
 
 describe("Authentication API", function () {
-    const email = `auth-test-${Date.now()}@example.com`;
     const password = "StrongPass123!";
+    const createdEmails = [];
 
-    let token;
+    const generateEmail = () =>
+        `auth-test-${Date.now()}-${Math.random()
+            .toString(36)
+            .slice(2)}@example.com`;
+
+    const registerUser = async () => {
+        const email = generateEmail();
+
+        const response = await request(app)
+            .post("/api/auth/signup")
+            .send({
+                name: "Mocha Test User",
+                email,
+                password,
+            });
+
+        expect(response.status).to.equal(201);
+
+        createdEmails.push(email);
+
+        return email;
+    };
+
+    const loginUser = async (email) => {
+        const response = await request(app)
+            .post("/api/auth/login")
+            .send({
+                email,
+                password,
+            });
+
+        expect(response.status).to.equal(200);
+        expect(response.body.token).to.be.a("string");
+
+        return response.body.token;
+    };
 
     after(async function () {
-        await pool.query(
-            "DELETE FROM users WHERE email = $1",
-            [email]
-        );
+        if (createdEmails.length > 0) {
+            await pool.query(
+                "DELETE FROM users WHERE email = ANY($1::varchar[])",
+                [createdEmails]
+            );
+        }
     });
 
     it("should register a new user", async function () {
+        const email = generateEmail();
+
         const response = await request(app)
             .post("/api/auth/signup")
             .send({
@@ -29,9 +68,13 @@ describe("Authentication API", function () {
         expect(response.status).to.equal(201);
         expect(response.body.success).to.equal(true);
         expect(response.body.user.email).to.equal(email);
+
+        createdEmails.push(email);
     });
 
     it("should reject duplicate email registration", async function () {
+        const email = await registerUser();
+
         const response = await request(app)
             .post("/api/auth/signup")
             .send({
@@ -56,6 +99,8 @@ describe("Authentication API", function () {
     });
 
     it("should login with valid credentials", async function () {
+        const email = await registerUser();
+
         const response = await request(app)
             .post("/api/auth/login")
             .send({
@@ -66,11 +111,11 @@ describe("Authentication API", function () {
         expect(response.status).to.equal(200);
         expect(response.body.success).to.equal(true);
         expect(response.body.token).to.be.a("string");
-
-        token = response.body.token;
     });
 
     it("should reject incorrect login credentials", async function () {
+        const email = await registerUser();
+
         const response = await request(app)
             .post("/api/auth/login")
             .send({
@@ -89,6 +134,9 @@ describe("Authentication API", function () {
     });
 
     it("should allow profile access with a valid token", async function () {
+        const email = await registerUser();
+        const token = await loginUser(email);
+
         const response = await request(app)
             .get("/api/auth/profile")
             .set("Authorization", `Bearer ${token}`);

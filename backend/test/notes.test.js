@@ -1,3 +1,4 @@
+
 const request = require("supertest");
 const { expect } = require("chai");
 const bcrypt = require("bcryptjs");
@@ -7,60 +8,65 @@ const app = require("../app");
 const pool = require("../config/db");
 
 describe("Notes API", function () {
-    const firstEmail = `notes-test-${Date.now()}@example.com`;
-    const secondEmail = `other-user-${Date.now()}@example.com`;
-
+    const uniqueId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const firstEmail = `notes-test-${uniqueId}@example.com`;
+    const secondEmail = `other-user-${uniqueId}@example.com`;
     const password = "StrongPass123!";
 
     let firstToken;
     let secondToken;
-    let noteId;
+    let firstUserId;
 
     before(async function () {
-        // Create the first user through the signup API.
-        await request(app)
-            .post("/api/auth/signup")
-            .send({
-                name: "Notes Test User",
-                email: firstEmail,
-                password,
-            });
+    const hashedPassword = await bcrypt.hash(password, 10);
 
-        const loginResponse = await request(app)
-            .post("/api/auth/login")
-            .send({
-                email: firstEmail,
-                password,
-            });
+    const firstUser = await pool.query(
+        `INSERT INTO users (name, email, password)
+         VALUES ($1, $2, $3)
+         RETURNING id`,
+        ["Notes Test User", firstEmail, hashedPassword]
+    );
 
-        expect(loginResponse.status).to.equal(200);
-        firstToken = loginResponse.body.token;
+    firstToken = jwt.sign(
+        { id: firstUser.rows[0].id },
+        process.env.JWT_SECRET,
+        { expiresIn: "1d" }
+    );
 
-        // Create a second user for ownership testing.
-        const hashedPassword = await bcrypt.hash(password, 10);
+    const secondUser = await pool.query(
+        `INSERT INTO users (name, email, password)
+         VALUES ($1, $2, $3)
+         RETURNING id`,
+        ["Another Test User", secondEmail, hashedPassword]
+    );
 
-        const result = await pool.query(
-            `INSERT INTO users (name, email, password)
-             VALUES ($1, $2, $3)
-             RETURNING id`,
-            ["Another Test User", secondEmail, hashedPassword]
-        );
-
-        const secondUserId = result.rows[0].id;
-
-        secondToken = jwt.sign(
-            { id: secondUserId },
-            process.env.JWT_SECRET,
-            { expiresIn: "1d" }
-        );
-    });
+    secondToken = jwt.sign(
+        { id: secondUser.rows[0].id },
+        process.env.JWT_SECRET,
+        { expiresIn: "1d" }
+    );
+});
 
     after(async function () {
         await pool.query(
-            "DELETE FROM users WHERE email = ANY($1::text[])",
+            "DELETE FROM users WHERE email = ANY($1::varchar[])",
             [[firstEmail, secondEmail]]
         );
     });
+
+    const createNote = async (title = "Testing Notes") => {
+        const response = await request(app)
+            .post("/api/notes")
+            .set("Authorization", `Bearer ${firstToken}`)
+            .send({
+                title,
+                content: "Created using Mocha and Supertest",
+            });
+
+        expect(response.status).to.equal(201);
+
+        return response.body.note;
+    };
 
     it("should create a note", async function () {
         const response = await request(app)
@@ -74,11 +80,11 @@ describe("Notes API", function () {
         expect(response.status).to.equal(201);
         expect(response.body.success).to.equal(true);
         expect(response.body.note.title).to.equal("Testing Notes");
-
-        noteId = response.body.note.id;
     });
 
     it("should retrieve all notes belonging to the user", async function () {
+        await createNote();
+
         const response = await request(app)
             .get("/api/notes")
             .set("Authorization", `Bearer ${firstToken}`);
@@ -89,17 +95,21 @@ describe("Notes API", function () {
     });
 
     it("should retrieve a single note", async function () {
+        const note = await createNote();
+
         const response = await request(app)
-            .get(`/api/notes/${noteId}`)
+            .get(`/api/notes/${note.id}`)
             .set("Authorization", `Bearer ${firstToken}`);
 
         expect(response.status).to.equal(200);
-        expect(response.body.note.id).to.equal(noteId);
+        expect(response.body.note.id).to.equal(note.id);
     });
 
     it("should update a note", async function () {
+        const note = await createNote();
+
         const response = await request(app)
-            .put(`/api/notes/${noteId}`)
+            .put(`/api/notes/${note.id}`)
             .set("Authorization", `Bearer ${firstToken}`)
             .send({
                 title: "Updated Testing Notes",
@@ -111,8 +121,10 @@ describe("Notes API", function () {
     });
 
     it("should prevent another user from accessing the note", async function () {
+        const note = await createNote();
+
         const response = await request(app)
-            .get(`/api/notes/${noteId}`)
+            .get(`/api/notes/${note.id}`)
             .set("Authorization", `Bearer ${secondToken}`);
 
         expect(response.status).to.equal(404);
@@ -145,8 +157,10 @@ describe("Notes API", function () {
     });
 
     it("should delete a note", async function () {
+        const note = await createNote();
+
         const response = await request(app)
-            .delete(`/api/notes/${noteId}`)
+            .delete(`/api/notes/${note.id}`)
             .set("Authorization", `Bearer ${firstToken}`);
 
         expect(response.status).to.equal(200);
@@ -154,8 +168,16 @@ describe("Notes API", function () {
     });
 
     it("should return 404 for a deleted note", async function () {
+        const note = await createNote();
+
+        const deleteResponse = await request(app)
+            .delete(`/api/notes/${note.id}`)
+            .set("Authorization", `Bearer ${firstToken}`);
+
+        expect(deleteResponse.status).to.equal(200);
+
         const response = await request(app)
-            .get(`/api/notes/${noteId}`)
+            .get(`/api/notes/${note.id}`)
             .set("Authorization", `Bearer ${firstToken}`);
 
         expect(response.status).to.equal(404);

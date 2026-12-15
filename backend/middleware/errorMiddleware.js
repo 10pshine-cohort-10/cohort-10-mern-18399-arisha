@@ -1,15 +1,29 @@
-
 const logger = require("../config/logger");
 
 const errorMiddleware = (err, req, res, next) => {
-    logger.error({
-        err,
-        method: req.method,
-        url: req.originalUrl
-    }, "Request error");
-
     if (res.headersSent) {
         return next(err);
+    }
+
+    const isMalformedJson =
+        err.type === "entity.parse.failed" ||
+        (err instanceof SyntaxError &&
+            err.status === 400 &&
+            Object.prototype.hasOwnProperty.call(err, "body"));
+
+    if (isMalformedJson) {
+        logger.error({
+            method: req.method,
+            url: req.originalUrl,
+            statusCode: 400,
+            error: "Invalid JSON in request body",
+        }, "Request error");
+    } else {
+        logger.error({
+            err,
+            method: req.method,
+            url: req.originalUrl,
+        }, "Request error");
     }
 
     const statusCode = err.statusCode || err.status || 500;
@@ -24,7 +38,9 @@ const errorMiddleware = (err, req, res, next) => {
     res.status(finalStatusCode).json({
         success: false,
         message: finalStatusCode < 500
-            ? err.message
+            ? (isMalformedJson
+                ? "Invalid JSON in request body"
+                : err.message)
             : "Internal server error"
     });
 };

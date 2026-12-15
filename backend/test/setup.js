@@ -1,5 +1,6 @@
 const path = require("path");
 const dotenv = require("dotenv");
+const { assertSeparateDatabases } = require("../config/databaseTarget");
 
 dotenv.config({
     path: path.resolve(__dirname, "../.env"),
@@ -10,17 +11,7 @@ process.env.NODE_ENV = "test";
 const testUrl = process.env.TEST_DATABASE_URL;
 const developmentUrl = process.env.DATABASE_URL;
 
-if (!testUrl || !developmentUrl) {
-    throw new Error("Both database URLs must be configured.");
-}
-
-if (testUrl === developmentUrl) {
-    throw new Error("Test database must be separate from development database.");
-}
-
-if (new URL(testUrl).hostname === new URL(developmentUrl).hostname) {
-    throw new Error("Test and development endpoints must be different.");
-}
+assertSeparateDatabases(testUrl, developmentUrl);
 
 const pool = require("../config/db");
 const initializeDatabase = require("../config/initDb");

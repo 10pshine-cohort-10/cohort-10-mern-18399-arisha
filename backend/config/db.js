@@ -1,4 +1,5 @@
 const { Pool } = require("pg");
+const { assertSeparateDatabases } = require("./databaseTarget");
 
 const isTest = process.env.NODE_ENV === "test";
 
@@ -15,18 +16,10 @@ if (!databaseUrl) {
 }
 
 if (isTest) {
-    const developmentUrl = process.env.DATABASE_URL;
-
-    if (!developmentUrl || databaseUrl === developmentUrl) {
-        throw new Error("Test database must be separate from development database.");
-    }
-
-    const testHost = new URL(databaseUrl).hostname;
-    const developmentHost = new URL(developmentUrl).hostname;
-
-    if (testHost === developmentHost) {
-        throw new Error("Test and development database endpoints must be different.");
-    }
+    assertSeparateDatabases(
+        databaseUrl,
+        process.env.DATABASE_URL
+    );
 }
 
 const pool = new Pool({
