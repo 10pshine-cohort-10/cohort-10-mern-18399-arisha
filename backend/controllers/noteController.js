@@ -1,4 +1,3 @@
-
 const {
     createNote,
     getNotesByUserId,
@@ -24,7 +23,7 @@ const createNoteController = async (req, res, next) => {
         if (
             typeof title !== "string" ||
             !title.trim() ||
-            title.trim().length > 255
+            Array.from(title.trim()).length > 255
         ) {
             return res.status(400).json({
                 success: false,
@@ -117,7 +116,7 @@ const updateNoteController = async (req, res, next) => {
         if (
             typeof title !== "string" ||
             !title.trim() ||
-            title.trim().length > 255 ||
+            Array.from(title.trim()).length > 255 ||
             typeof content !== "string"
         ) {
             return res.status(400).json({
