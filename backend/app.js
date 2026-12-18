@@ -1,5 +1,5 @@
-
 const express = require("express");
+const cors = require("cors");
 
 const requestLogger = require("./middleware/requestLogger");
 const errorMiddleware = require("./middleware/errorMiddleware");
@@ -10,6 +10,11 @@ const noteRoutes = require("./routes/noteRoutes");
 const pool = require("./config/db");
 
 const app = express();
+
+// CORS must run before the parser and routes.
+app.use(cors({
+    origin: "http://localhost:5173"
+}));
 
 app.use(requestLogger);
 app.use(express.json());
