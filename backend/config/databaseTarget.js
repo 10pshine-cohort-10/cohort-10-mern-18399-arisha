@@ -1,5 +1,19 @@
 const { Client } = require("pg");
 
+const normalizeHost = (host) => {
+    const normalizedHost = String(host).toLowerCase();
+
+    if (
+        normalizedHost === "localhost" ||
+        normalizedHost === "127.0.0.1" ||
+        normalizedHost === "::1"
+    ) {
+        return "loopback";
+    }
+
+    return normalizedHost;
+};
+
 const getDatabaseTarget = (connectionString) => {
     const client = new Client({
         connectionString,
@@ -14,7 +28,7 @@ const getDatabaseTarget = (connectionString) => {
     }
 
     return {
-        host: String(host).toLowerCase(),
+        host: normalizeHost(host),
         port: Number(port),
         database: String(database).toLowerCase(),
     };
