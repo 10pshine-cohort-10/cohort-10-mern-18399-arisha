@@ -13,7 +13,7 @@ const errorMiddleware = (err, req, res, next) => {
             )
         );
 
-    // Do not log the original parser error because it contains the raw body.
+    // Avoid logging the original parser error because it may contain the raw request body.
     if (isMalformedJson) {
         logger.error({
             name: "SyntaxError",
@@ -46,7 +46,10 @@ const errorMiddleware = (err, req, res, next) => {
 
     if (isMalformedJson) {
         message = "Invalid JSON in request body";
-    } else if (finalStatusCode < 500 && typeof err?.message === "string") {
+    } else if (
+        finalStatusCode < 500 &&
+        typeof err?.message === "string"
+    ) {
         message = err.message;
     }
 
