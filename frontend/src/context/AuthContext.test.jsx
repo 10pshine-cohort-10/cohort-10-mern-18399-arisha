@@ -175,10 +175,12 @@ describe("AuthContext", () => {
         expect(sessionStorage.getItem("token")).toBeNull();
     });
 
-    test("clears an invalid session when profile restoration fails", async () => {
+    test("clears an invalid session when profile restoration returns 401", async () => {
         sessionStorage.setItem("token", "invalid-token");
 
-        getUserProfile.mockRejectedValue(new Error("Unauthorized"));
+        getUserProfile.mockRejectedValue({
+            response: { status: 401 },
+        });
 
         renderAuthProvider();
 
@@ -189,4 +191,20 @@ describe("AuthContext", () => {
         expect(sessionStorage.getItem("token")).toBeNull();
         expect(screen.getByText("Authenticated: false")).toBeInTheDocument();
     });
+
+    test("preserves the token when profile restoration fails temporarily", async () => {
+        sessionStorage.setItem("token", "existing-token");
+
+        getUserProfile.mockRejectedValue(new Error("Network Error"));
+
+        renderAuthProvider();
+
+        await waitFor(() => {
+            expect(screen.getByText("Loading: false")).toBeInTheDocument();
+        });
+
+        expect(sessionStorage.getItem("token")).toBe("existing-token");
+        expect(screen.getByText("Authenticated: false")).toBeInTheDocument();
+    });
+
 });

@@ -144,12 +144,13 @@ const Dashboard = () => {
 
     const filteredNotes = notes.filter((note) => {
         const searchableText = [
-            note.title || "",
-            getPlainText(note.content),
-        ]
-            .join(" ")
-            .toLowerCase();
-
+              note.title || "",
+             getPlainText(note.content),
+              ]
+               .join(" ")
+               .replace(/\s+/g, " ")
+               .trim()
+               .toLowerCase();
         return searchableText.includes(normalizedSearch);
     });
 

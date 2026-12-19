@@ -5,7 +5,7 @@ const getDatabaseTarget = (connectionString) => {
         connectionString,
     });
 
-    const { host, port, database } = client.connectionParameters;
+    const { host, database } = client.connectionParameters;
 
     if (!host || !database) {
         throw new Error(
@@ -13,10 +13,13 @@ const getDatabaseTarget = (connectionString) => {
         );
     }
 
+    const hostValue = String(host);
+
     return {
-        host: String(host).toLowerCase(),
-        port: Number(port),
-        database: String(database).toLowerCase(),
+        host: hostValue.startsWith("/")
+            ? hostValue
+            : hostValue.toLowerCase(),
+        database: String(database),
     };
 };
 
@@ -30,14 +33,9 @@ const assertSeparateDatabases = (testUrl, developmentUrl) => {
     const testTarget = getDatabaseTarget(testUrl);
     const developmentTarget = getDatabaseTarget(developmentUrl);
 
-    const sameDatabase =
-        testTarget.host === developmentTarget.host &&
-        testTarget.port === developmentTarget.port &&
-        testTarget.database === developmentTarget.database;
-
-    if (sameDatabase) {
+    if (testTarget.database === developmentTarget.database) {
         throw new Error(
-            "Test and development database targets must be different."
+            "Test and development databases must have different database names."
         );
     }
 };

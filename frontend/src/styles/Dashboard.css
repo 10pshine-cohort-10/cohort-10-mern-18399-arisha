@@ -573,6 +573,8 @@
     border-radius: 16px;
     text-align: center;
     box-shadow: 0 15px 50px #17152b30;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
 }
 
 .confirm-icon {

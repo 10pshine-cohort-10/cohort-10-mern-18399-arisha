@@ -9,13 +9,30 @@ const ConfirmDialog = ({
 }) => {
     const dialogRef = useRef(null);
     const cancelButtonRef = useRef(null);
+    const previousActiveElementRef = useRef(null);
 
+    // Capture the element that opened the dialog and restore focus
+    // only when the dialog unmounts.
     useEffect(() => {
-        const previousActiveElement = document.activeElement;
-        const fallbackElement = fallbackFocusRef?.current;
+    previousActiveElementRef.current = document.activeElement;
+    const fallbackElement = fallbackFocusRef?.current;
 
-        cancelButtonRef.current?.focus();
+    cancelButtonRef.current?.focus();
 
+    return () => {
+        const previousActiveElement =
+            previousActiveElementRef.current;
+
+        if (previousActiveElement?.isConnected) {
+            previousActiveElement.focus();
+        } else {
+            fallbackElement?.focus();
+        }
+    };
+}, [fallbackFocusRef]);
+    // Handle keyboard navigation without resetting focus when
+    // the deleting state changes.
+    useEffect(() => {
         const handleKeyDown = (event) => {
             if (event.key === "Escape") {
                 event.preventDefault();
@@ -31,19 +48,31 @@ const ConfirmDialog = ({
                 return;
             }
 
-            const focusableElements =
-                dialogRef.current?.querySelectorAll(
-                    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-                );
+            const dialog = dialogRef.current;
 
-            if (!focusableElements?.length) {
+            if (!dialog) {
+                return;
+            }
+
+            const focusableElements = dialog.querySelectorAll(
+                'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+            );
+
+            if (!focusableElements.length) {
                 event.preventDefault();
+                dialog.focus();
                 return;
             }
 
             const firstElement = focusableElements[0];
             const lastElement =
                 focusableElements[focusableElements.length - 1];
+
+            if (!dialog.contains(document.activeElement)) {
+                event.preventDefault();
+                firstElement.focus();
+                return;
+            }
 
             if (
                 event.shiftKey &&
@@ -64,14 +93,15 @@ const ConfirmDialog = ({
 
         return () => {
             document.removeEventListener("keydown", handleKeyDown);
-
-            if (previousActiveElement?.isConnected) {
-                previousActiveElement.focus();
-            } else {
-                fallbackElement?.focus();
-            }
         };
-    }, [deleting, onCancel, fallbackFocusRef]);
+    }, [deleting, onCancel]);
+
+    // Keep focus inside the dialog when both action buttons are disabled.
+    useEffect(() => {
+        if (deleting) {
+            dialogRef.current?.focus();
+        }
+    }, [deleting]);
 
     return (
         <div className="editor-overlay">
@@ -82,6 +112,7 @@ const ConfirmDialog = ({
                 aria-modal="true"
                 aria-labelledby="delete-heading"
                 aria-describedby="delete-description"
+                tabIndex={-1}
             >
                 <div className="confirm-icon">!</div>
 

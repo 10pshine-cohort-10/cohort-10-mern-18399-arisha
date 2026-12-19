@@ -1,19 +1,17 @@
-
 name: Frontend Tests and SonarQube Analysis
 
 on:
   push:
     branches:
-      - feature/frontend/testing-sonarqube
-
+       - main
 permissions:
   contents: read
 
 jobs:
-  frontend-quality:
+    frontend-quality:
     name: Frontend Tests and Code Quality
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

@@ -1,10 +1,15 @@
-import { useEffect, useState } from "react";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { useEffect, useRef, useState } from "react";
+import {
+    EditorContent,
+    useEditor,
+    useEditorState,
+} from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 
 import {
     createNote,
     updateNote,
+    getNotes,
 } from "../services/noteService";
 
 const NoteEditor = ({ note, onClose, onSaved }) => {
@@ -13,11 +18,20 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
     const [saveError, setSaveError] = useState("");
     const [saving, setSaving] = useState(false);
 
+    const contentChangedRef = useRef(false);
+    const modalRef = useRef(null);
+    const titleInputRef = useRef(null);
+    const previousActiveElementRef = useRef(null);
+
     const editor = useEditor({
         extensions: [StarterKit],
         content: note?.content || "",
         editable: !saving,
         immediatelyRender: false,
+        shouldRerenderOnTransaction: true,
+        onUpdate: () => {
+            contentChangedRef.current = true;
+        },
         editorProps: {
             attributes: {
                 class: "rich-editor-content",
@@ -26,13 +40,107 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
         },
     });
 
+    const editorState = useEditorState({
+        editor,
+        selector: ({ editor }) => ({
+            isBold: editor?.isActive("bold") || false,
+            isItalic: editor?.isActive("italic") || false,
+            isHeading1:
+                editor?.isActive("heading", { level: 1 }) || false,
+            isHeading2:
+                editor?.isActive("heading", { level: 2 }) || false,
+            isBulletList: editor?.isActive("bulletList") || false,
+            isOrderedList: editor?.isActive("orderedList") || false,
+        }),
+    });
+
     useEffect(() => {
         editor?.setEditable(!saving);
     }, [editor, saving]);
 
+    // Move focus into the modal and restore it when the modal closes.
+    useEffect(() => {
+        previousActiveElementRef.current = document.activeElement;
+        titleInputRef.current?.focus();
+
+        return () => {
+            const previousElement = previousActiveElementRef.current;
+
+            if (previousElement?.isConnected) {
+                previousElement.focus();
+            }
+        };
+    }, []);
+
+    // Keep keyboard focus inside the modal.
+    useEffect(() => {
+        const handleKeyDown = (event) => {
+            if (event.key === "Escape") {
+                event.preventDefault();
+
+                if (!saving) {
+                    onClose();
+                }
+
+                return;
+            }
+
+            if (event.key !== "Tab") {
+                return;
+            }
+
+            const modal = modalRef.current;
+
+            if (!modal) {
+                return;
+            }
+
+            const focusableElements = modal.querySelectorAll(
+                'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"], [href], [tabindex]:not([tabindex="-1"])'
+            );
+
+            if (!focusableElements.length) {
+                event.preventDefault();
+                modal.focus();
+                return;
+            }
+
+            const firstElement = focusableElements[0];
+            const lastElement =
+                focusableElements[focusableElements.length - 1];
+
+            if (!modal.contains(document.activeElement)) {
+                event.preventDefault();
+                firstElement.focus();
+                return;
+            }
+
+            if (
+                event.shiftKey &&
+                document.activeElement === firstElement
+            ) {
+                event.preventDefault();
+                lastElement.focus();
+            } else if (
+                !event.shiftKey &&
+                document.activeElement === lastElement
+            ) {
+                event.preventDefault();
+                firstElement.focus();
+            }
+        };
+
+        document.addEventListener("keydown", handleKeyDown);
+
+        return () => {
+            document.removeEventListener("keydown", handleKeyDown);
+        };
+    }, [saving, onClose]);
+
     const handleSubmit = async (event) => {
         event.preventDefault();
 
+        const contentChanged = contentChangedRef.current;
         const content = editor?.getHTML() || "";
         const plainContent = editor?.getText().trim() || "";
 
@@ -42,7 +150,12 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
             newErrors.title = "Please enter a note title.";
         }
 
-        if (!plainContent) {
+        // Validate edited content. Untouched existing content is preserved.
+        if (!note && !plainContent) {
+            newErrors.content = "Please enter note content.";
+        }
+
+        if (note && contentChanged && !plainContent) {
             newErrors.content = "Please enter note content.";
         }
 
@@ -57,9 +170,29 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
             setSaving(true);
             editor?.setEditable(false);
 
+            let contentToSave = content;
+
+            if (note && !contentChanged) {
+                // Retrieve the latest server copy so a title-only edit
+                // does not overwrite a body saved by another session.
+                const latestResponse = await getNotes();
+
+                const latestNote = (latestResponse.notes || []).find(
+                    (item) => item.id === note.id
+                );
+
+                if (!latestNote) {
+                    throw new Error(
+                        "This note could not be found. Please refresh and try again."
+                    );
+                }
+
+                contentToSave = latestNote.content;
+            }
+
             const noteData = {
                 title: title.trim(),
-                content,
+                content: contentToSave,
             };
 
             const response = note
@@ -71,11 +204,11 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
         } catch (err) {
             setSaveError(
                 err.response?.data?.message ||
+                err.message ||
                 "Unable to save your note. Please try again."
             );
         } finally {
             setSaving(false);
-            editor?.setEditable(true);
         }
     };
 
@@ -87,6 +220,7 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
             disabled={saving || !editor}
             title={label}
             aria-label={label}
+            aria-pressed={active}
         >
             {label}
         </button>
@@ -105,10 +239,12 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
             }}
         >
             <div
+                ref={modalRef}
                 className="editor-modal"
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="editor-heading"
+                tabIndex={-1}
             >
                 <div className="editor-header">
                     <div>
@@ -136,6 +272,7 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                     <label htmlFor="note-title">Note title</label>
 
                     <input
+                        ref={titleInputRef}
                         id="note-title"
                         type="text"
                         placeholder="Give your note a title..."
@@ -165,13 +302,13 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                         {formatButton(
                             "B",
                             () => editor?.chain().focus().toggleBold().run(),
-                            editor?.isActive("bold")
+                            editorState?.isBold
                         )}
 
                         {formatButton(
                             "I",
                             () => editor?.chain().focus().toggleItalic().run(),
-                            editor?.isActive("italic")
+                            editorState?.isItalic
                         )}
 
                         {formatButton(
@@ -179,7 +316,7 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                             () =>
                                 editor?.chain().focus()
                                     .toggleHeading({ level: 1 }).run(),
-                            editor?.isActive("heading", { level: 1 })
+                            editorState?.isHeading1
                         )}
 
                         {formatButton(
@@ -187,7 +324,7 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                             () =>
                                 editor?.chain().focus()
                                     .toggleHeading({ level: 2 }).run(),
-                            editor?.isActive("heading", { level: 2 })
+                            editorState?.isHeading2
                         )}
 
                         {formatButton(
@@ -195,7 +332,7 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                             () =>
                                 editor?.chain().focus()
                                     .toggleBulletList().run(),
-                            editor?.isActive("bulletList")
+                            editorState?.isBulletList
                         )}
 
                         {formatButton(
@@ -203,7 +340,7 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                             () =>
                                 editor?.chain().focus()
                                     .toggleOrderedList().run(),
-                            editor?.isActive("orderedList")
+                            editorState?.isOrderedList
                         )}
                     </div>
 
