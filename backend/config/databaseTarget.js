@@ -15,6 +15,13 @@ const normalizeHost = (host) => {
 };
 
 const getDatabaseTarget = (connectionString) => {
+    if (
+        typeof connectionString !== "string" ||
+        connectionString.trim() === ""
+    ) {
+        throw new Error("A valid database connection URL is required.");
+    }
+
     const client = new Client({
         connectionString,
     });
@@ -30,7 +37,7 @@ const getDatabaseTarget = (connectionString) => {
     return {
         host: normalizeHost(host),
         port: Number(port),
-        database: String(database).toLowerCase(),
+        database: String(database),
     };
 };
 
@@ -45,13 +52,12 @@ const assertSeparateDatabases = (testUrl, developmentUrl) => {
     const developmentTarget = getDatabaseTarget(developmentUrl);
 
     const sameDatabase =
-        testTarget.host === developmentTarget.host &&
-        testTarget.port === developmentTarget.port &&
         testTarget.database === developmentTarget.database;
 
     if (sameDatabase) {
         throw new Error(
-            "Test and development database targets must be different."
+            "Test and development databases must have different database names. " +
+            "Use a dedicated test database to prevent accidental data loss."
         );
     }
 };
