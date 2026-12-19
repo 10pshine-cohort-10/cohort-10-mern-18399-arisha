@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../context/useAuth";
+
 import {
     getNotes,
     deleteNote,
@@ -9,6 +10,73 @@ import NoteEditor from "../components/NoteEditor";
 import ConfirmDialog from "../components/ConfirmDialog";
 
 import "../styles/Dashboard.css";
+
+// Convert rich HTML into readable plain text.
+// This also decodes HTML entities and separates block elements.
+const getPlainText = (content) => {
+    if (!content) {
+        return "";
+    }
+
+    const parser = new DOMParser();
+    const parsedDocument = parser.parseFromString(
+        String(content),
+        "text/html"
+    );
+
+    parsedDocument.querySelectorAll("script, style").forEach((element) => {
+        element.remove();
+    });
+
+    const blockElements = new Set([
+        "ADDRESS",
+        "ARTICLE",
+        "BLOCKQUOTE",
+        "DIV",
+        "H1",
+        "H2",
+        "H3",
+        "H4",
+        "H5",
+        "H6",
+        "LI",
+        "OL",
+        "P",
+        "PRE",
+        "SECTION",
+        "TABLE",
+        "TR",
+        "UL",
+    ]);
+
+    const extractNodeText = (node) => {
+        if (node.nodeType === 3) {
+            return node.nodeValue || "";
+        }
+
+        if (node.nodeType !== 1) {
+            return "";
+        }
+
+        if (node.tagName === "BR") {
+            return " ";
+        }
+
+        const childrenText = Array.from(node.childNodes)
+            .map(extractNodeText)
+            .join("");
+
+        if (blockElements.has(node.tagName)) {
+            return ` ${childrenText} `;
+        }
+
+        return childrenText;
+    };
+
+    return extractNodeText(parsedDocument.body)
+        .replace(/\s+/g, " ")
+        .trim();
+};
 
 const Dashboard = () => {
     const { user, logout } = useAuth();
@@ -25,31 +93,65 @@ const Dashboard = () => {
     const [deleting, setDeleting] = useState(false);
     const [deleteError, setDeleteError] = useState("");
 
+    const createNoteButtonRef = useRef(null);
+
     useEffect(() => {
+        let isMounted = true;
+
         const fetchNotes = async () => {
             try {
                 setError("");
+
                 const response = await getNotes();
-                setNotes(response.notes || []);
+
+                if (isMounted) {
+                    setNotes(response.notes || []);
+                }
             } catch (err) {
-                setError(
-                    err.response?.data?.message ||
-                    "Unable to load your notes. Please try again."
-                );
+                if (isMounted) {
+                    setError(
+                        err.response?.data?.message ||
+                        "Unable to load your notes. Please try again."
+                    );
+                }
             } finally {
-                setLoading(false);
+                if (isMounted) {
+                    setLoading(false);
+                }
             }
         };
 
         fetchNotes();
+
+        return () => {
+            isMounted = false;
+        };
     }, []);
 
-    const filteredNotes = notes.filter((note) =>
-        `${note.title} ${note.content || ""}`
-            .replace(/<[^>]*>/g, " ")
-            .toLowerCase()
-            .includes(search.toLowerCase())
-    );
+    const openCreateEditor = () => {
+        if (loading) {
+            return;
+        }
+
+        setEditingNote(null);
+        setEditorOpen(true);
+    };
+
+    const normalizedSearch = search
+        .trim()
+        .replace(/\s+/g, " ")
+        .toLowerCase();
+
+    const filteredNotes = notes.filter((note) => {
+        const searchableText = [
+            note.title || "",
+            getPlainText(note.content),
+        ]
+            .join(" ")
+            .toLowerCase();
+
+        return searchableText.includes(normalizedSearch);
+    });
 
     const handleNoteSaved = (savedNote) => {
         setNotes((previousNotes) => {
@@ -68,7 +170,9 @@ const Dashboard = () => {
     };
 
     const handleDeleteNote = async () => {
-        if (!deletingNote) return;
+        if (!deletingNote || deleting) {
+            return;
+        }
 
         try {
             setDeleting(true);
@@ -94,7 +198,9 @@ const Dashboard = () => {
     };
 
     const formatDate = (date) => {
-        if (!date) return "Recently updated";
+        if (!date) {
+            return "Recently updated";
+        }
 
         const parsedDate = new Date(date);
 
@@ -110,31 +216,21 @@ const Dashboard = () => {
     };
 
     const getPreview = (content) => {
-        return (content || "")
-            .replace(/<[^>]*>/g, " ")
-            .replace(/&nbsp;/g, " ")
-            .replace(/&amp;/g, "&")
-            .replace(/&lt;/g, "<")
-            .replace(/&gt;/g, ">")
-            .replace(/&quot;/g, '"')
-            .replace(/&#39;/g, "'")
-            .replace(/\s+/g, " ")
-            .trim()
-            .slice(0, 150);
+        return getPlainText(content).slice(0, 150);
     };
 
     return (
         <div className="dashboard">
             <aside className="sidebar">
                 <h2 className="app-logo">
-                    <span>✦</span> NoteSpace
+                    <span aria-hidden="true">N</span> NoteSpace
                 </h2>
 
                 <nav className="sidebar-nav">
                     <p className="nav-heading">WORKSPACE</p>
 
                     <div className="nav-item active">
-                        <span>▤</span> All Notes
+                        <span aria-hidden="true">•</span> All Notes
                     </div>
                 </nav>
 
@@ -173,11 +269,10 @@ const Dashboard = () => {
                     </div>
 
                     <button
+                        ref={createNoteButtonRef}
                         className="create-note-btn"
-                        onClick={() => {
-                            setEditingNote(null);
-                            setEditorOpen(true);
-                        }}
+                        onClick={openCreateEditor}
+                        disabled={loading}
                     >
                         + Create Note
                     </button>
@@ -185,7 +280,7 @@ const Dashboard = () => {
 
                 <section className="notes-toolbar">
                     <div className="search-wrapper">
-                        <span>⌕</span>
+                        <span aria-hidden="true">⌕</span>
 
                         <input
                             type="search"
@@ -206,6 +301,7 @@ const Dashboard = () => {
                 {error && (
                     <div className="error-message" role="alert">
                         {error}
+
                         <button
                             onClick={() => window.location.reload()}
                         >
@@ -221,7 +317,7 @@ const Dashboard = () => {
                     </div>
                 ) : filteredNotes.length === 0 ? (
                     <div className="empty-state">
-                        <div className="empty-icon">✎</div>
+                        <div className="empty-icon">✦</div>
 
                         <h2>
                             {search
@@ -238,10 +334,8 @@ const Dashboard = () => {
                         {!search && (
                             <button
                                 className="create-note-btn"
-                                onClick={() => {
-                                    setEditingNote(null);
-                                    setEditorOpen(true);
-                                }}
+                                onClick={openCreateEditor}
+                                disabled={loading}
                             >
                                 + Create Your First Note
                             </button>
@@ -252,7 +346,9 @@ const Dashboard = () => {
                         {filteredNotes.map((note) => (
                             <article className="note-card" key={note.id}>
                                 <div className="note-card-top">
-                                    <span className="note-card-icon">✎</span>
+                                    <span className="note-card-icon">
+                                        ✦
+                                    </span>
 
                                     <div className="note-card-actions">
                                         <button
@@ -318,6 +414,7 @@ const Dashboard = () => {
                         }}
                         deleting={deleting}
                         error={deleteError}
+                        fallbackFocusRef={createNoteButtonRef}
                     />
                 )}
             </main>

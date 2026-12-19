@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+
 import {
     createNote,
     updateNote,
@@ -15,6 +16,7 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
     const editor = useEditor({
         extensions: [StarterKit],
         content: note?.content || "",
+        editable: !saving,
         immediatelyRender: false,
         editorProps: {
             attributes: {
@@ -23,6 +25,10 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
             },
         },
     });
+
+    useEffect(() => {
+        editor?.setEditable(!saving);
+    }, [editor, saving]);
 
     const handleSubmit = async (event) => {
         event.preventDefault();
@@ -49,6 +55,7 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
 
         try {
             setSaving(true);
+            editor?.setEditable(false);
 
             const noteData = {
                 title: title.trim(),
@@ -68,6 +75,7 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
             );
         } finally {
             setSaving(false);
+            editor?.setEditable(true);
         }
     };
 
@@ -76,7 +84,7 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
             type="button"
             className={`format-btn ${active ? "format-active" : ""}`}
             onClick={action}
-            disabled={!editor}
+            disabled={saving || !editor}
             title={label}
             aria-label={label}
         >
@@ -85,11 +93,17 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
     );
 
     return (
-        <div className="editor-overlay" onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !saving) {
-                onClose();
-            }
-        }}>
+        <div
+            className="editor-overlay"
+            onMouseDown={(event) => {
+                if (
+                    event.target === event.currentTarget &&
+                    !saving
+                ) {
+                    onClose();
+                }
+            }}
+        >
             <div
                 className="editor-modal"
                 role="dialog"
@@ -101,6 +115,7 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                         <span className="editor-eyebrow">
                             YOUR PERSONAL SPACE
                         </span>
+
                         <h2 id="editor-heading">
                             {note ? "Edit Note" : "Create New Note"}
                         </h2>
@@ -126,8 +141,10 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                         placeholder="Give your note a title..."
                         maxLength={255}
                         value={title}
+                        disabled={saving}
                         onChange={(event) => {
                             setTitle(event.target.value);
+
                             setErrors((previous) => ({
                                 ...previous,
                                 title: "",
@@ -145,33 +162,47 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                     <label>Content</label>
 
                     <div className="editor-toolbar">
-                        {formatButton("B", () =>
-                            editor?.chain().focus().toggleBold().run(),
+                        {formatButton(
+                            "B",
+                            () => editor?.chain().focus().toggleBold().run(),
                             editor?.isActive("bold")
                         )}
 
-                        {formatButton("I", () =>
-                            editor?.chain().focus().toggleItalic().run(),
+                        {formatButton(
+                            "I",
+                            () => editor?.chain().focus().toggleItalic().run(),
                             editor?.isActive("italic")
                         )}
 
-                        {formatButton("H1", () =>
-                            editor?.chain().focus().toggleHeading({ level: 1 }).run(),
+                        {formatButton(
+                            "H1",
+                            () =>
+                                editor?.chain().focus()
+                                    .toggleHeading({ level: 1 }).run(),
                             editor?.isActive("heading", { level: 1 })
                         )}
 
-                        {formatButton("H2", () =>
-                            editor?.chain().focus().toggleHeading({ level: 2 }).run(),
+                        {formatButton(
+                            "H2",
+                            () =>
+                                editor?.chain().focus()
+                                    .toggleHeading({ level: 2 }).run(),
                             editor?.isActive("heading", { level: 2 })
                         )}
 
-                        {formatButton("• List", () =>
-                            editor?.chain().focus().toggleBulletList().run(),
+                        {formatButton(
+                            "• List",
+                            () =>
+                                editor?.chain().focus()
+                                    .toggleBulletList().run(),
                             editor?.isActive("bulletList")
                         )}
 
-                        {formatButton("1. List", () =>
-                            editor?.chain().focus().toggleOrderedList().run(),
+                        {formatButton(
+                            "1. List",
+                            () =>
+                                editor?.chain().focus()
+                                    .toggleOrderedList().run(),
                             editor?.isActive("orderedList")
                         )}
                     </div>
@@ -207,7 +238,11 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                             className="save-btn"
                             disabled={saving || !editor}
                         >
-                            {saving ? "Saving..." : note ? "Save Changes" : "Create Note"}
+                            {saving
+                                ? "Saving..."
+                                : note
+                                    ? "Save Changes"
+                                    : "Create Note"}
                         </button>
                     </div>
                 </form>
