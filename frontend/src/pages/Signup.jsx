@@ -14,6 +14,7 @@ const Signup = () => {
     });
 
     const [error, setError] = useState("");
+    const [accountCreated, setAccountCreated] = useState(false);
     const [loading, setLoading] = useState(false);
 
     const handleChange = (event) => {
@@ -26,6 +27,7 @@ const Signup = () => {
     const handleSubmit = async (event) => {
         event.preventDefault();
         setError("");
+        setAccountCreated(false);
 
         const { name, email, password, confirmPassword } = formData;
 
@@ -60,11 +62,16 @@ const Signup = () => {
 
             navigate("/dashboard", { replace: true });
         } catch (err) {
-            setError(
-                err.response?.data?.message ||
-                err.message ||
-                "Registration failed. Please try again."
-            );
+            if (err.code === "SIGNUP_LOGIN_FAILED") {
+                setAccountCreated(true);
+                setError(err.message);
+            } else {
+                setError(
+                    err.response?.data?.message ||
+                    err.message ||
+                    "Registration failed. Please try again."
+                );
+            }
         } finally {
             setLoading(false);
         }
@@ -76,7 +83,19 @@ const Signup = () => {
                 <h1>Create Account</h1>
                 <p className="subtitle">Start organizing your notes.</p>
 
-                {error && <p className="error-message">{error}</p>}
+                {error && (
+                    <p className="error-message" role="alert">
+                        {error}
+                        {accountCreated && (
+                            <>
+                                {" "}
+                                <Link to="/login">
+                                    Go to login
+                                </Link>
+                            </>
+                        )}
+                    </p>
+                )}
 
                 <label htmlFor="name">Full Name</label>
                 <input

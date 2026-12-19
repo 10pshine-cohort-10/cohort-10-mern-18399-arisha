@@ -38,11 +38,21 @@ export const AuthProvider = ({ children }) => {
     const signup = async (userData) => {
         await signupUser(userData);
 
-        // Signup does not return a token, so login after registration.
-        return login({
-            email: userData.email,
-            password: userData.password,
-        });
+        try {
+            return await login({
+                email: userData.email,
+                password: userData.password,
+            });
+        } catch (error) {
+            const signupLoginError = new Error(
+                "Your account was created successfully, but automatic login failed. Please log in using your new account."
+            );
+
+            signupLoginError.code = "SIGNUP_LOGIN_FAILED";
+            signupLoginError.cause = error;
+
+            throw signupLoginError;
+        }
     };
 
     const login = async (credentials) => {
