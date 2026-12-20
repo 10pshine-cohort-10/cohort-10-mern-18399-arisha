@@ -12,11 +12,12 @@ export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
     const [sessionStatus, setSessionStatus] = useState("checking");
+    const [storageErrorType, setStorageErrorType] = useState(null);
 
     const requestIdRef = useRef(0);
     const sessionVersionRef = useRef(0);
 
-    const restoreSession = async (requestId, sessionVersion, token) => {
+    const restoreSession = async (requestId, sessionVersion) => {
         try {
             const response = await getUserProfile();
 
@@ -29,6 +30,7 @@ export const AuthProvider = ({ children }) => {
 
             setUser(response.user);
             setSessionStatus("authenticated");
+            setStorageErrorType(null);
         } catch (error) {
             if (
                 requestId !== requestIdRef.current ||
@@ -37,17 +39,19 @@ export const AuthProvider = ({ children }) => {
                 return;
             }
 
-            if (error.response?.status === 401) {
+            const status = error.response?.status;
+
+            if (status === 401 || status === 404) {
+                setUser(null);
+
                 try {
-                    if (sessionStorage.getItem("token") === token) {
-                        sessionStorage.removeItem("token");
-                    }
+                    sessionStorage.removeItem("token");
+                    setStorageErrorType(null);
                     setSessionStatus("unauthenticated");
                 } catch {
+                    setStorageErrorType("remove");
                     setSessionStatus("storage-error");
                 }
-
-                setUser(null);
             } else {
                 setUser(null);
                 setSessionStatus("unknown");
@@ -63,12 +67,29 @@ export const AuthProvider = ({ children }) => {
     };
 
     const retrySession = async () => {
+        if (storageErrorType === "remove") {
+            try {
+                sessionStorage.removeItem("token");
+                setStorageErrorType(null);
+                setUser(null);
+                setSessionStatus("unauthenticated");
+            } catch {
+                setStorageErrorType("remove");
+                setSessionStatus("storage-error");
+            }
+
+            setLoading(false);
+            return;
+        }
+
         let token;
 
         try {
             token = sessionStorage.getItem("token");
+            setStorageErrorType(null);
         } catch {
             setUser(null);
+            setStorageErrorType("read");
             setSessionStatus("storage-error");
             setLoading(false);
             return;
@@ -87,7 +108,7 @@ export const AuthProvider = ({ children }) => {
         setLoading(true);
         setSessionStatus("checking");
 
-        await restoreSession(requestId, sessionVersion, token);
+        await restoreSession(requestId, sessionVersion);
     };
 
     useEffect(() => {
@@ -101,6 +122,7 @@ export const AuthProvider = ({ children }) => {
             } catch {
                 if (active) {
                     setUser(null);
+                    setStorageErrorType("read");
                     setSessionStatus("storage-error");
                     setLoading(false);
                 }
@@ -119,7 +141,7 @@ export const AuthProvider = ({ children }) => {
             const sessionVersion = sessionVersionRef.current;
 
             if (active) {
-                await restoreSession(requestId, sessionVersion, token);
+                await restoreSession(requestId, sessionVersion);
             }
         };
 
@@ -171,6 +193,7 @@ export const AuthProvider = ({ children }) => {
 
         setUser(response.user);
         setSessionStatus("authenticated");
+        setStorageErrorType(null);
         setLoading(false);
 
         return response;
@@ -186,7 +209,9 @@ export const AuthProvider = ({ children }) => {
 
         try {
             sessionStorage.removeItem("token");
+            setStorageErrorType(null);
         } catch {
+            setStorageErrorType("remove");
             setSessionStatus("storage-error");
         }
     };

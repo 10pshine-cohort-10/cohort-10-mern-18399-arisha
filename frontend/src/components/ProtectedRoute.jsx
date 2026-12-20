@@ -13,10 +13,24 @@ const ProtectedRoute = ({ children }) => {
         return <p className="loading">Loading...</p>;
     }
 
+    if (sessionStatus === "storage-error") {
+        return (
+            <div className="loading">
+                <p>
+                    Browser storage is unavailable. Please enable cookies
+                    and site data for this website, then try again.
+                </p>
+                <button onClick={retrySession}>Retry</button>
+            </div>
+        );
+    }
+
     if (sessionStatus === "unknown") {
         return (
             <div className="loading">
-                <p>Unable to verify your session. Please check your connection.</p>
+                <p>
+                    Unable to verify your session. Please check your connection.
+                </p>
                 <button onClick={retrySession}>Retry</button>
             </div>
         );
