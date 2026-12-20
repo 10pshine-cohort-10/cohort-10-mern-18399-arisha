@@ -16,7 +16,8 @@ const getDatabaseTarget = (connectionString) => {
     return {
         host: String(host).toLowerCase(),
         port: Number(port),
-        database: String(database).toLowerCase(),
+        // PostgreSQL database names can be case-sensitive.
+        database: String(database),
     };
 };
 
@@ -30,14 +31,14 @@ const assertSeparateDatabases = (testUrl, developmentUrl) => {
     const testTarget = getDatabaseTarget(testUrl);
     const developmentTarget = getDatabaseTarget(developmentUrl);
 
+    // Conservatively reject matching database names even when hostnames
+    // differ, since localhost and 127.0.0.1 can reach the same server.
     const sameDatabase =
-        testTarget.host === developmentTarget.host &&
-        testTarget.port === developmentTarget.port &&
         testTarget.database === developmentTarget.database;
 
     if (sameDatabase) {
         throw new Error(
-            "Test and development database targets must be different."
+            "Test and development database names must be different."
         );
     }
 };

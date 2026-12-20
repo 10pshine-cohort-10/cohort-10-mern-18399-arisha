@@ -1,4 +1,9 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import {
+    BrowserRouter,
+    Routes,
+    Route,
+    Navigate,
+} from "react-router-dom";
 
 import { AuthProvider } from "./context/AuthContext";
 import { useAuth } from "./context/useAuth";
@@ -8,8 +13,28 @@ import Signup from "./pages/Signup";
 import Dashboard from "./pages/Dashboard";
 import ProtectedRoute from "./components/ProtectedRoute";
 
+const SessionUnavailable = ({ retrySession }) => {
+    return (
+        <div role="alert">
+            <p>
+                Unable to verify your existing session. Please check your
+                connection and try again.
+            </p>
+
+            <button type="button" onClick={retrySession}>
+                Retry
+            </button>
+        </div>
+    );
+};
+
 const PublicRoute = ({ children }) => {
-    const { isAuthenticated, loading } = useAuth();
+    const {
+        isAuthenticated,
+        loading,
+        profileUnavailable,
+        retrySession,
+    } = useAuth();
 
     if (loading) {
         return <p className="loading">Loading...</p>;
@@ -19,7 +44,15 @@ const PublicRoute = ({ children }) => {
         return <Navigate to="/dashboard" replace />;
     }
 
-    return children;
+    return (
+        <>
+            {profileUnavailable && (
+                <SessionUnavailable retrySession={retrySession} />
+            )}
+
+            {children}
+        </>
+    );
 };
 
 const AppRoutes = () => {
