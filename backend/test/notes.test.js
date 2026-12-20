@@ -128,23 +128,60 @@ describe("Notes API", function () {
     });
 
     it("should update a note", async function () {
-        try {
-            const note = await createNote();
+    try {
+        const note = await createNote();
 
-            const response = await request(app)
-                .put(`/api/notes/${note.id}`)
-                .set("Authorization", `Bearer ${firstToken}`)
-                .send({
-                    title: "Updated Testing Notes",
-                    content: "Updated content",
-                });
+        const response = await request(app)
+            .put(`/api/notes/${note.id}`)
+            .set("Authorization", `Bearer ${firstToken}`)
+            .send({
+                title: "Updated Testing Notes",
+                content: "Updated content",
+                expectedUpdatedAt: note.updated_at,
+            });
 
-            expect(response.status).to.equal(200);
-            expect(response.body.note.title).to.equal("Updated Testing Notes");
-        } catch (error) {
-            throw error;
-        }
-    });
+        expect(response.status).to.equal(200);
+        expect(response.body.note.title).to.equal("Updated Testing Notes");
+        expect(response.body.note.content).to.equal("Updated content");
+    } catch (error) {
+        throw error;
+    }
+});
+
+    it("should reject an update using an outdated timestamp", async function () {
+    try {
+        const note = await createNote();
+
+        // First update succeeds.
+        const firstUpdate = await request(app)
+            .put(`/api/notes/${note.id}`)
+            .set("Authorization", `Bearer ${firstToken}`)
+            .send({
+                title: "First Update",
+                content: "Latest content",
+                expectedUpdatedAt: note.updated_at,
+            });
+
+        expect(firstUpdate.status).to.equal(200);
+
+        // Second update uses the original timestamp and must fail.
+        const secondUpdate = await request(app)
+            .put(`/api/notes/${note.id}`)
+            .set("Authorization", `Bearer ${firstToken}`)
+            .send({
+                title: "Outdated Update",
+                content: "This should not overwrite the latest content",
+                expectedUpdatedAt: note.updated_at,
+            });
+
+        expect(secondUpdate.status).to.equal(409);
+        expect(secondUpdate.body.message).to.include(
+            "updated elsewhere"
+        );
+    } catch (error) {
+        throw error;
+    }
+});
 
     it("should prevent another user from accessing the note", async function () {
         try {

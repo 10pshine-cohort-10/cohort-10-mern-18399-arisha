@@ -10,6 +10,20 @@ const ConfirmDialog = ({
     const dialogRef = useRef(null);
     const cancelButtonRef = useRef(null);
 
+    // Capture the original focus before moving focus into the dialog.
+    useEffect(() => {
+        const previousActiveElement = document.activeElement;
+        const fallbackElement = fallbackFocusRef?.current;
+
+        return () => {
+            if (previousActiveElement?.isConnected) {
+                previousActiveElement.focus();
+            } else if (fallbackElement?.isConnected) {
+                fallbackElement.focus();
+            }
+        };
+    }, [fallbackFocusRef]);
+
     // Move focus according to the current deletion state.
     useEffect(() => {
         if (deleting) {
@@ -95,20 +109,6 @@ const ConfirmDialog = ({
             document.removeEventListener("keydown", handleKeyDown);
         };
     }, [deleting, onCancel]);
-
-    // Restore focus only when the dialog closes.
-    useEffect(() => {
-        const previousActiveElement = document.activeElement;
-        const fallbackElement = fallbackFocusRef?.current;
-
-        return () => {
-            if (previousActiveElement?.isConnected) {
-                previousActiveElement.focus();
-            } else if (fallbackElement?.isConnected) {
-                fallbackElement.focus();
-            }
-        };
-    }, [fallbackFocusRef]);
 
     return (
         <div className="editor-overlay">

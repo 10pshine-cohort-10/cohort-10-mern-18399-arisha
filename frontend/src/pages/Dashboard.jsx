@@ -169,7 +169,7 @@ const Dashboard = () => {
         });
     };
 
-    const handleDeleteNote = async () => {
+         const handleDeleteNote = async () => {
         if (!deletingNote || deleting) {
             return;
         }
@@ -188,6 +188,19 @@ const Dashboard = () => {
 
             setDeletingNote(null);
         } catch (err) {
+            if (err.response?.status === 404) {
+                // Another tab may have already deleted this note.
+                setNotes((previousNotes) =>
+                    previousNotes.filter(
+                        (note) => note.id !== deletingNote.id
+                    )
+                );
+
+                setDeletingNote(null);
+                setDeleteError("");
+                return;
+            }
+
             setDeleteError(
                 err.response?.data?.message ||
                 "Unable to delete this note. Please try again."

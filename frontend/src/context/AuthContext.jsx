@@ -87,7 +87,19 @@ export const AuthProvider = ({ children }) => {
     };
 }, []);
     const signup = async (userData) => {
+        const signupRequestId = sessionRequestId.current;
+
         await signupUser(userData);
+
+        if (signupRequestId !== sessionRequestId.current) {
+            const signupError = new Error(
+                "Your account was created successfully, but automatic login was skipped because your session changed. Please log in using your new account."
+            );
+
+            signupError.code = "SIGNUP_SESSION_SUPERSEDED";
+
+            throw signupError;
+        }
 
         try {
             return await login({
@@ -105,6 +117,7 @@ export const AuthProvider = ({ children }) => {
             throw signupLoginError;
         }
     };
+
 
     const login = async (credentials) => {
         const requestId = ++sessionRequestId.current;

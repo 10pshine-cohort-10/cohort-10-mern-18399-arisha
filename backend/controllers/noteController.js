@@ -101,10 +101,11 @@ const getNoteController = async (req, res, next) => {
     }
 };
 
+
 const updateNoteController = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const { title, content } = req.body || {};
+        const { title, content, expectedUpdatedAt } = req.body || {};
 
         if (!isValidNoteId(id)) {
             return res.status(400).json({
@@ -125,17 +126,37 @@ const updateNoteController = async (req, res, next) => {
             });
         }
 
+        if (
+            typeof expectedUpdatedAt !== "string" ||
+            Number.isNaN(Date.parse(expectedUpdatedAt))
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "A valid original note timestamp is required"
+            });
+        }
+
         const note = await updateNote(
             id,
             req.user.id,
             title.trim(),
-            content
+            content,
+            expectedUpdatedAt
         );
 
         if (!note) {
-            return res.status(404).json({
+            const existingNote = await getNoteById(id, req.user.id);
+
+            if (!existingNote) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Note not found"
+                });
+            }
+
+            return res.status(409).json({
                 success: false,
-                message: "Note not found"
+                message: "This note was updated elsewhere. Your changes have not been saved. Close and reopen the note to view the latest version."
             });
         }
 

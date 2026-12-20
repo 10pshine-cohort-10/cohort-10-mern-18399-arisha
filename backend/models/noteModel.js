@@ -1,11 +1,11 @@
-
 const pool = require("../config/db");
 
 const createNote = async (userId, title, content) => {
     const query = `
         INSERT INTO notes (user_id, title, content)
         VALUES ($1, $2, $3)
-        RETURNING *;
+        RETURNING id, user_id, title, content, created_at,
+                  updated_at::text AS updated_at;
     `;
 
     const result = await pool.query(query, [userId, title, content]);
@@ -14,7 +14,9 @@ const createNote = async (userId, title, content) => {
 
 const getNotesByUserId = async (userId) => {
     const query = `
-        SELECT * FROM notes
+        SELECT id, user_id, title, content, created_at,
+               updated_at::text AS updated_at
+        FROM notes
         WHERE user_id = $1
         ORDER BY updated_at DESC;
     `;
@@ -25,7 +27,9 @@ const getNotesByUserId = async (userId) => {
 
 const getNoteById = async (noteId, userId) => {
     const query = `
-        SELECT * FROM notes
+        SELECT id, user_id, title, content, created_at,
+               updated_at::text AS updated_at
+        FROM notes
         WHERE id = $1 AND user_id = $2;
     `;
 
@@ -33,21 +37,31 @@ const getNoteById = async (noteId, userId) => {
     return result.rows[0];
 };
 
-const updateNote = async (noteId, userId, title, content) => {
+const updateNote = async (
+    noteId,
+    userId,
+    title,
+    content,
+    expectedUpdatedAt
+) => {
     const query = `
         UPDATE notes
         SET title = $1,
             content = $2,
             updated_at = CURRENT_TIMESTAMP
-        WHERE id = $3 AND user_id = $4
-        RETURNING *;
+        WHERE id = $3
+          AND user_id = $4
+          AND updated_at = $5::timestamptz
+        RETURNING id, user_id, title, content, created_at,
+                  updated_at::text AS updated_at;
     `;
 
     const result = await pool.query(query, [
         title,
         content,
         noteId,
-        userId
+        userId,
+        expectedUpdatedAt
     ]);
 
     return result.rows[0];

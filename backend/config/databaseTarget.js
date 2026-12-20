@@ -3,8 +3,7 @@ const { Client } = require("pg");
 const getDatabaseTarget = (connectionString) => {
     const client = new Client({
         connectionString,
-    });
-
+ });
     const { host, port, database } = client.connectionParameters;
 
     if (!host || !database) {
@@ -14,9 +13,8 @@ const getDatabaseTarget = (connectionString) => {
     }
 
     return {
-        host: String(host).toLowerCase(),
+        host: String(host).toLowerCase().replace(/\.$/, ""),
         port: Number(port),
-        // PostgreSQL database names can be case-sensitive.
         database: String(database),
     };
 };
@@ -31,14 +29,22 @@ const assertSeparateDatabases = (testUrl, developmentUrl) => {
     const testTarget = getDatabaseTarget(testUrl);
     const developmentTarget = getDatabaseTarget(developmentUrl);
 
-    // Conservatively reject matching database names even when hostnames
-    // differ, since localhost and 127.0.0.1 can reach the same server.
     const sameDatabase =
         testTarget.database === developmentTarget.database;
+
+    const sameEndpoint =
+        testTarget.host === developmentTarget.host &&
+        testTarget.port === developmentTarget.port;
 
     if (sameDatabase) {
         throw new Error(
             "Test and development database names must be different."
+        );
+    }
+
+    if (sameEndpoint) {
+        throw new Error(
+            "Test and development databases must use separate database endpoints."
         );
     }
 };

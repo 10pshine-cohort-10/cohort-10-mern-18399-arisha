@@ -139,6 +139,9 @@ const NoteEditor = ({
             const noteData = {
                 title: title.trim(),
                 content,
+                ...(note && {
+                    expectedUpdatedAt: note.updated_at,
+                }),
             };
 
             const response = note
