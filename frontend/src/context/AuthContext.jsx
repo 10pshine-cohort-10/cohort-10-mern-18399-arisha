@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
     signupUser,
@@ -11,28 +11,124 @@ import { AuthContext } from "./AuthContextValue";
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [sessionStatus, setSessionStatus] = useState("checking");
 
-    useEffect(() => {
-        const restoreSession = async () => {
-            const token = sessionStorage.getItem("token");
+    const requestIdRef = useRef(0);
+    const sessionVersionRef = useRef(0);
 
-            if (!token) {
-                setLoading(false);
+    const restoreSession = async (requestId, sessionVersion, token) => {
+        try {
+            const response = await getUserProfile();
+
+            if (
+                requestId !== requestIdRef.current ||
+                sessionVersion !== sessionVersionRef.current
+            ) {
                 return;
             }
 
-            try {
-                const response = await getUserProfile();
-                setUser(response.user);
-            } catch {
-                sessionStorage.removeItem("token");
+            setUser(response.user);
+            setSessionStatus("authenticated");
+        } catch (error) {
+            if (
+                requestId !== requestIdRef.current ||
+                sessionVersion !== sessionVersionRef.current
+            ) {
+                return;
+            }
+
+            if (error.response?.status === 401) {
+                try {
+                    if (sessionStorage.getItem("token") === token) {
+                        sessionStorage.removeItem("token");
+                    }
+                    setSessionStatus("unauthenticated");
+                } catch {
+                    setSessionStatus("storage-error");
+                }
+
                 setUser(null);
-            } finally {
+            } else {
+                setUser(null);
+                setSessionStatus("unknown");
+            }
+        } finally {
+            if (
+                requestId === requestIdRef.current &&
+                sessionVersion === sessionVersionRef.current
+            ) {
                 setLoading(false);
+            }
+        }
+    };
+
+    const retrySession = async () => {
+        let token;
+
+        try {
+            token = sessionStorage.getItem("token");
+        } catch {
+            setUser(null);
+            setSessionStatus("storage-error");
+            setLoading(false);
+            return;
+        }
+
+        if (!token) {
+            setUser(null);
+            setSessionStatus("unauthenticated");
+            setLoading(false);
+            return;
+        }
+
+        const requestId = ++requestIdRef.current;
+        const sessionVersion = sessionVersionRef.current;
+
+        setLoading(true);
+        setSessionStatus("checking");
+
+        await restoreSession(requestId, sessionVersion, token);
+    };
+
+    useEffect(() => {
+        let active = true;
+
+        const initializeSession = async () => {
+            let token;
+
+            try {
+                token = sessionStorage.getItem("token");
+            } catch {
+                if (active) {
+                    setUser(null);
+                    setSessionStatus("storage-error");
+                    setLoading(false);
+                }
+                return;
+            }
+
+            if (!token) {
+                if (active) {
+                    setSessionStatus("unauthenticated");
+                    setLoading(false);
+                }
+                return;
+            }
+
+            const requestId = ++requestIdRef.current;
+            const sessionVersion = sessionVersionRef.current;
+
+            if (active) {
+                await restoreSession(requestId, sessionVersion, token);
             }
         };
 
-        restoreSession();
+        initializeSession();
+
+        return () => {
+            active = false;
+            requestIdRef.current += 1;
+        };
     }, []);
 
     const signup = async (userData) => {
@@ -62,15 +158,37 @@ export const AuthProvider = ({ children }) => {
             throw new Error("Invalid login response from server.");
         }
 
-        sessionStorage.setItem("token", response.token);
+        try {
+            sessionStorage.setItem("token", response.token);
+        } catch {
+            throw new Error(
+                "Login succeeded, but your session could not be saved. Please enable browser storage and try again."
+            );
+        }
+
+        requestIdRef.current += 1;
+        sessionVersionRef.current += 1;
+
         setUser(response.user);
+        setSessionStatus("authenticated");
+        setLoading(false);
 
         return response;
     };
 
     const logout = () => {
-        sessionStorage.removeItem("token");
+        requestIdRef.current += 1;
+        sessionVersionRef.current += 1;
+
         setUser(null);
+        setSessionStatus("unauthenticated");
+        setLoading(false);
+
+        try {
+            sessionStorage.removeItem("token");
+        } catch {
+            setSessionStatus("storage-error");
+        }
     };
 
     return (
@@ -81,6 +199,8 @@ export const AuthProvider = ({ children }) => {
                 signup,
                 login,
                 logout,
+                retrySession,
+                sessionStatus,
                 isAuthenticated: Boolean(user),
             }}
         >

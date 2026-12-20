@@ -9,10 +9,19 @@ import Dashboard from "./pages/Dashboard";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 const PublicRoute = ({ children }) => {
-    const { isAuthenticated, loading } = useAuth();
+    const { isAuthenticated, loading, sessionStatus, retrySession } = useAuth();
 
     if (loading) {
         return <p className="loading">Loading...</p>;
+    }
+
+    if (sessionStatus === "unknown") {
+        return (
+            <div className="loading">
+                <p>Unable to verify your session. Please check your connection.</p>
+                <button onClick={retrySession}>Retry</button>
+            </div>
+        );
     }
 
     if (isAuthenticated) {
