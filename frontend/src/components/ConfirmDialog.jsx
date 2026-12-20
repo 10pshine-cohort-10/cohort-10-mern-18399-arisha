@@ -10,12 +10,17 @@ const ConfirmDialog = ({
     const dialogRef = useRef(null);
     const cancelButtonRef = useRef(null);
 
+    // Move focus according to the current deletion state.
     useEffect(() => {
-        const previousActiveElement = document.activeElement;
-        const fallbackElement = fallbackFocusRef?.current;
+        if (deleting) {
+            dialogRef.current?.focus();
+        } else {
+            cancelButtonRef.current?.focus();
+        }
+    }, [deleting]);
 
-        cancelButtonRef.current?.focus();
-
+    // Keep keyboard focus inside the dialog.
+    useEffect(() => {
         const handleKeyDown = (event) => {
             if (event.key === "Escape") {
                 event.preventDefault();
@@ -31,6 +36,12 @@ const ConfirmDialog = ({
                 return;
             }
 
+            if (deleting) {
+                event.preventDefault();
+                dialogRef.current?.focus();
+                return;
+            }
+
             const focusableElements =
                 dialogRef.current?.querySelectorAll(
                     'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -38,6 +49,7 @@ const ConfirmDialog = ({
 
             if (!focusableElements?.length) {
                 event.preventDefault();
+                dialogRef.current?.focus();
                 return;
             }
 
@@ -45,15 +57,32 @@ const ConfirmDialog = ({
             const lastElement =
                 focusableElements[focusableElements.length - 1];
 
+            const focusIsOutside =
+                !dialogRef.current?.contains(document.activeElement);
+
+            if (focusIsOutside) {
+                event.preventDefault();
+
+                if (event.shiftKey) {
+                    lastElement.focus();
+                } else {
+                    firstElement.focus();
+                }
+
+                return;
+            }
+
             if (
                 event.shiftKey &&
-                document.activeElement === firstElement
+                (document.activeElement === firstElement ||
+                    document.activeElement === dialogRef.current)
             ) {
                 event.preventDefault();
                 lastElement.focus();
             } else if (
                 !event.shiftKey &&
-                document.activeElement === lastElement
+                (document.activeElement === lastElement ||
+                    document.activeElement === dialogRef.current)
             ) {
                 event.preventDefault();
                 firstElement.focus();
@@ -64,14 +93,22 @@ const ConfirmDialog = ({
 
         return () => {
             document.removeEventListener("keydown", handleKeyDown);
+        };
+    }, [deleting, onCancel]);
 
+    // Restore focus only when the dialog closes.
+    useEffect(() => {
+        const previousActiveElement = document.activeElement;
+        const fallbackElement = fallbackFocusRef?.current;
+
+        return () => {
             if (previousActiveElement?.isConnected) {
                 previousActiveElement.focus();
-            } else {
-                fallbackElement?.focus();
+            } else if (fallbackElement?.isConnected) {
+                fallbackElement.focus();
             }
         };
-    }, [deleting, onCancel, fallbackFocusRef]);
+    }, [fallbackFocusRef]);
 
     return (
         <div className="editor-overlay">
@@ -82,8 +119,11 @@ const ConfirmDialog = ({
                 aria-modal="true"
                 aria-labelledby="delete-heading"
                 aria-describedby="delete-description"
+                tabIndex={-1}
             >
-                <div className="confirm-icon">!</div>
+                <div className="confirm-icon" aria-hidden="true">
+                    !
+                </div>
 
                 <h2 id="delete-heading">Delete this note?</h2>
 

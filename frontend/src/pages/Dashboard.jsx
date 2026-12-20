@@ -392,7 +392,7 @@ const Dashboard = () => {
                     </section>
                 )}
 
-                {editorOpen && (
+         {editorOpen && (
                     <NoteEditor
                         note={editingNote}
                         onClose={() => {
@@ -400,6 +400,7 @@ const Dashboard = () => {
                             setEditingNote(null);
                         }}
                         onSaved={handleNoteSaved}
+                        fallbackFocusRef={createNoteButtonRef}
                     />
                 )}
 

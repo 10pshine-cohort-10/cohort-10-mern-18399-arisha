@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 
@@ -7,11 +7,19 @@ import {
     updateNote,
 } from "../services/noteService";
 
-const NoteEditor = ({ note, onClose, onSaved }) => {
+const NoteEditor = ({
+    note,
+    onClose,
+    onSaved,
+    fallbackFocusRef,
+}) => {
     const [title, setTitle] = useState(note?.title || "");
     const [errors, setErrors] = useState({});
     const [saveError, setSaveError] = useState("");
     const [saving, setSaving] = useState(false);
+
+    const modalRef = useRef(null);
+    const titleInputRef = useRef(null);
 
     const editor = useEditor({
         extensions: [StarterKit],
@@ -27,8 +35,79 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
     });
 
     useEffect(() => {
-        editor?.setEditable(!saving);
+        // Programmatic editability changes must not mark content as edited.
+        editor?.setEditable(!saving, false);
     }, [editor, saving]);
+
+    // Manage initial focus, keyboard containment, and focus restoration.
+    useEffect(() => {
+        const previousActiveElement = document.activeElement;
+        const fallbackElement = fallbackFocusRef?.current;
+
+        titleInputRef.current?.focus();
+
+        const handleKeyDown = (event) => {
+            if (event.key !== "Tab") {
+                return;
+            }
+
+            const focusableElements =
+                modalRef.current?.querySelectorAll(
+                    'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [href], [contenteditable="true"], [tabindex]:not([tabindex="-1"])'
+                );
+
+            if (!focusableElements?.length) {
+                event.preventDefault();
+                modalRef.current?.focus();
+                return;
+            }
+
+            const firstElement = focusableElements[0];
+            const lastElement =
+                focusableElements[focusableElements.length - 1];
+
+            const focusIsOutside =
+                !modalRef.current?.contains(document.activeElement);
+
+            if (focusIsOutside) {
+                event.preventDefault();
+
+                if (event.shiftKey) {
+                    lastElement.focus();
+                } else {
+                    firstElement.focus();
+                }
+
+                return;
+            }
+
+            if (
+                event.shiftKey &&
+                document.activeElement === firstElement
+            ) {
+                event.preventDefault();
+                lastElement.focus();
+            } else if (
+                !event.shiftKey &&
+                document.activeElement === lastElement
+            ) {
+                event.preventDefault();
+                firstElement.focus();
+            }
+        };
+
+        document.addEventListener("keydown", handleKeyDown);
+
+        return () => {
+            document.removeEventListener("keydown", handleKeyDown);
+
+            if (previousActiveElement?.isConnected) {
+                previousActiveElement.focus();
+            } else if (fallbackElement?.isConnected) {
+                fallbackElement.focus();
+            }
+        };
+    }, [fallbackFocusRef]);
 
     const handleSubmit = async (event) => {
         event.preventDefault();
@@ -55,7 +134,7 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
 
         try {
             setSaving(true);
-            editor?.setEditable(false);
+            editor?.setEditable(false, false);
 
             const noteData = {
                 title: title.trim(),
@@ -75,18 +154,24 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
             );
         } finally {
             setSaving(false);
-            editor?.setEditable(true);
+            editor?.setEditable(true, false);
         }
     };
 
-    const formatButton = (label, action, active = false) => (
+    const formatButton = (
+        label,
+        action,
+        active = false,
+        accessibleLabel = label
+    ) => (
         <button
             type="button"
             className={`format-btn ${active ? "format-active" : ""}`}
             onClick={action}
             disabled={saving || !editor}
-            title={label}
-            aria-label={label}
+            title={accessibleLabel}
+            aria-label={accessibleLabel}
+            aria-pressed={active}
         >
             {label}
         </button>
@@ -105,10 +190,12 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
             }}
         >
             <div
+                ref={modalRef}
                 className="editor-modal"
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="editor-heading"
+                tabIndex={-1}
             >
                 <div className="editor-header">
                     <div>
@@ -136,6 +223,7 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                     <label htmlFor="note-title">Note title</label>
 
                     <input
+                        ref={titleInputRef}
                         id="note-title"
                         type="text"
                         placeholder="Give your note a title..."
@@ -165,13 +253,15 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                         {formatButton(
                             "B",
                             () => editor?.chain().focus().toggleBold().run(),
-                            editor?.isActive("bold")
+                            editor?.isActive("bold"),
+                            "Bold"
                         )}
 
                         {formatButton(
                             "I",
                             () => editor?.chain().focus().toggleItalic().run(),
-                            editor?.isActive("italic")
+                            editor?.isActive("italic"),
+                            "Italic"
                         )}
 
                         {formatButton(
@@ -179,7 +269,8 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                             () =>
                                 editor?.chain().focus()
                                     .toggleHeading({ level: 1 }).run(),
-                            editor?.isActive("heading", { level: 1 })
+                            editor?.isActive("heading", { level: 1 }),
+                            "Heading 1"
                         )}
 
                         {formatButton(
@@ -187,7 +278,8 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                             () =>
                                 editor?.chain().focus()
                                     .toggleHeading({ level: 2 }).run(),
-                            editor?.isActive("heading", { level: 2 })
+                            editor?.isActive("heading", { level: 2 }),
+                            "Heading 2"
                         )}
 
                         {formatButton(
@@ -195,7 +287,8 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                             () =>
                                 editor?.chain().focus()
                                     .toggleBulletList().run(),
-                            editor?.isActive("bulletList")
+                            editor?.isActive("bulletList"),
+                            "Bullet list"
                         )}
 
                         {formatButton(
@@ -203,7 +296,8 @@ const NoteEditor = ({ note, onClose, onSaved }) => {
                             () =>
                                 editor?.chain().focus()
                                     .toggleOrderedList().run(),
-                            editor?.isActive("orderedList")
+                            editor?.isActive("orderedList"),
+                            "Numbered list"
                         )}
                     </div>
 
