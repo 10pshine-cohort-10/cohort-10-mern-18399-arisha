@@ -10,65 +10,99 @@ import { AuthContext } from "./AuthContextValue";
 
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
-    const [loading, setLoading] = useState(true);
+
+    const [loading, setLoading] = useState(() =>
+         Boolean(sessionStorage.getItem("token"))
+      );
+
+    const [sessionStatus, setSessionStatus] = useState(() =>
+       sessionStorage.getItem("token")
+        ? "checking"
+        : "unauthenticated"
+        );
 
     const sessionVersionRef = useRef(0);
     const restoreRequestRef = useRef(0);
+
+    const validateSession = async (requestId, sessionVersion, token) => {
+        try {
+            const response = await getUserProfile();
+
+            if (
+                restoreRequestRef.current !== requestId ||
+                sessionVersionRef.current !== sessionVersion
+            ) {
+                return;
+            }
+
+            setUser(response.user);
+            setSessionStatus("authenticated");
+        } catch (error) {
+            if (
+                restoreRequestRef.current !== requestId ||
+                sessionVersionRef.current !== sessionVersion
+            ) {
+                return;
+            }
+
+            const isUnauthorized = error.response?.status === 401;
+
+            if (
+                isUnauthorized &&
+                sessionStorage.getItem("token") === token
+            ) {
+                sessionStorage.removeItem("token");
+            }
+
+            setUser(null);
+            setSessionStatus(
+                isUnauthorized ? "unauthenticated" : "unknown"
+            );
+        } finally {
+            if (
+                restoreRequestRef.current === requestId &&
+                sessionVersionRef.current === sessionVersion
+            ) {
+                setLoading(false);
+            }
+        }
+    };
 
     useEffect(() => {
         const requestId = ++restoreRequestRef.current;
         const sessionVersion = sessionVersionRef.current;
         const token = sessionStorage.getItem("token");
 
-        const restoreSession = async () => {
-            if (!token) {
-                if (restoreRequestRef.current === requestId) {
-                    setLoading(false);
-                }
-                return;
-            }
+        if (!token) {
+         return () => {
+           restoreRequestRef.current += 1;
+                };
+              }
 
-            try {
-                const response = await getUserProfile();
-
-                if (
-                    restoreRequestRef.current === requestId &&
-                    sessionVersionRef.current === sessionVersion
-                ) {
-                    setUser(response.user);
-                }
-            } catch (error) {
-                if (
-                    restoreRequestRef.current === requestId &&
-                    sessionVersionRef.current === sessionVersion
-                ) {
-                    // Remove the token only when the server explicitly
-                    // rejects the session as unauthorized.
-                    if (
-                        error.response?.status === 401 &&
-                        sessionStorage.getItem("token") === token
-                    ) {
-                        sessionStorage.removeItem("token");
-                    }
-
-                    setUser(null);
-                }
-            } finally {
-                if (
-                    restoreRequestRef.current === requestId &&
-                    sessionVersionRef.current === sessionVersion
-                ) {
-                    setLoading(false);
-                }
-            }
-        };
-
-        restoreSession();
+        validateSession(requestId, sessionVersion, token);
 
         return () => {
             restoreRequestRef.current += 1;
         };
     }, []);
+
+    const retrySession = async () => {
+        const token = sessionStorage.getItem("token");
+
+        if (!token) {
+            setUser(null);
+            setSessionStatus("unauthenticated");
+            setLoading(false);
+            return;
+        }
+
+        const requestId = ++restoreRequestRef.current;
+        const sessionVersion = sessionVersionRef.current;
+
+        setLoading(true);
+
+        await validateSession(requestId, sessionVersion, token);
+    };
 
     const signup = async (userData) => {
         await signupUser(userData);
@@ -92,6 +126,7 @@ export const AuthProvider = ({ children }) => {
 
     const login = async (credentials) => {
         sessionVersionRef.current += 1;
+        restoreRequestRef.current += 1;
 
         const response = await loginUser(credentials);
 
@@ -101,6 +136,7 @@ export const AuthProvider = ({ children }) => {
 
         sessionStorage.setItem("token", response.token);
         setUser(response.user);
+        setSessionStatus("authenticated");
         setLoading(false);
 
         return response;
@@ -108,8 +144,11 @@ export const AuthProvider = ({ children }) => {
 
     const logout = () => {
         sessionVersionRef.current += 1;
+        restoreRequestRef.current += 1;
+
         sessionStorage.removeItem("token");
         setUser(null);
+        setSessionStatus("unauthenticated");
         setLoading(false);
     };
 
@@ -118,6 +157,8 @@ export const AuthProvider = ({ children }) => {
             value={{
                 user,
                 loading,
+                sessionStatus,
+                retrySession,
                 signup,
                 login,
                 logout,

@@ -1,13 +1,7 @@
 import React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import {
-    jest,
-    describe,
-    beforeEach,
-    test,
-    expect,
-} from "@jest/globals";
+
 
 import { AuthProvider } from "./AuthContext";
 import { useAuth } from "./useAuth";
@@ -25,7 +19,16 @@ jest.mock("../services/authService", () => ({
 }));
 
 const AuthConsumer = () => {
-    const { user, loading, isAuthenticated, login, logout, signup } = useAuth();
+    const {
+    user,
+    loading,
+    isAuthenticated,
+    sessionStatus,
+    retrySession,
+    login,
+    logout,
+    signup,
+   } = useAuth();
     const [error, setError] = React.useState("");
 
     const handleLogin = async () => {
@@ -64,6 +67,8 @@ const AuthConsumer = () => {
             <button onClick={handleLogin}>Login</button>
             <button onClick={logout}>Logout</button>
             <button onClick={handleSignup}>Signup</button>
+            <p>Session status: {sessionStatus}</p>
+            <button onClick={retrySession}>Retry Session</button>
         </div>
     );
 };
@@ -206,5 +211,39 @@ describe("AuthContext", () => {
         expect(sessionStorage.getItem("token")).toBe("existing-token");
         expect(screen.getByText("Authenticated: false")).toBeInTheDocument();
     });
+
+
+test("retries session validation after a temporary failure", async () => {
+    sessionStorage.setItem("token", "existing-token");
+
+    getUserProfile
+        .mockRejectedValueOnce(new Error("Network Error"))
+        .mockResolvedValueOnce({
+            user: { id: 1, name: "Test User" },
+        });
+
+    renderAuthProvider();
+
+    expect(
+        await screen.findByText("Session status: unknown")
+    ).toBeInTheDocument();
+
+    expect(sessionStorage.getItem("token")).toBe("existing-token");
+    expect(screen.getByText("Authenticated: false")).toBeInTheDocument();
+
+    const user = userEvent.setup();
+
+    await user.click(
+        screen.getByRole("button", { name: "Retry Session" })
+    );
+
+    expect(await screen.findByText("User: Test User")).toBeInTheDocument();
+    expect(screen.getByText("Session status: authenticated")).toBeInTheDocument();
+    expect(screen.getByText("Authenticated: true")).toBeInTheDocument();
+
+    expect(sessionStorage.getItem("token")).toBe("existing-token");
+    expect(getUserProfile).toHaveBeenCalledTimes(2);
+});
+
 
 });
