@@ -4,6 +4,7 @@ import StarterKit from "@tiptap/starter-kit";
 
 import {
     createNote,
+    getNote,
     updateNote,
 } from "../services/noteService";
 
@@ -17,6 +18,9 @@ const NoteEditor = ({
     const [errors, setErrors] = useState({});
     const [saveError, setSaveError] = useState("");
     const [saving, setSaving] = useState(false);
+    const [latestUpdatedAt, setLatestUpdatedAt] = useState(
+    note?.updated_at || null
+);
 
     const modalRef = useRef(null);
     const titleInputRef = useRef(null);
@@ -136,11 +140,11 @@ const NoteEditor = ({
             setSaving(true);
             editor?.setEditable(false, false);
 
-            const noteData = {
+             const noteData = {
                 title: title.trim(),
                 content,
                 ...(note && {
-                    expectedUpdatedAt: note.updated_at,
+                    expectedUpdatedAt: latestUpdatedAt,
                 }),
             };
 
@@ -150,12 +154,33 @@ const NoteEditor = ({
 
             onSaved(response.note);
             onClose();
-        } catch (err) {
-            setSaveError(
-                err.response?.data?.message ||
-                "Unable to save your note. Please try again."
-            );
-        } finally {
+        }  catch (err) {
+            if (
+                note &&
+                err.response?.status === 409
+            ) {
+                try {
+                    const latestResponse = await getNote(note.id);
+
+                    setLatestUpdatedAt(
+                        latestResponse.note.updated_at
+                    );
+
+                    setSaveError(
+                        "This note was updated in another session. Your draft has been preserved. Review your changes and click Save Changes again to save them."
+                    );
+                } catch {
+                    setSaveError(
+                        "This note was updated elsewhere. Your draft is preserved, but the latest version could not be loaded. Please close and reopen the note after refreshing your dashboard."
+                    );
+                }
+            } else {
+                setSaveError(
+                    err.response?.data?.message ||
+                    "Unable to save your note. Please try again."
+                );
+            }
+        }finally {
             setSaving(false);
             editor?.setEditable(true, false);
         }

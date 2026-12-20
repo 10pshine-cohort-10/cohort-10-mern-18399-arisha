@@ -3,6 +3,7 @@ import { useAuth } from "../context/useAuth";
 
 import {
     getNotes,
+    getNote,
     deleteNote,
 } from "../services/noteService";
 
@@ -169,7 +170,7 @@ const Dashboard = () => {
         });
     };
 
-         const handleDeleteNote = async () => {
+       const handleDeleteNote = async () => {
         if (!deletingNote || deleting) {
             return;
         }
@@ -178,7 +179,10 @@ const Dashboard = () => {
             setDeleting(true);
             setDeleteError("");
 
-            await deleteNote(deletingNote.id);
+            await deleteNote(
+                deletingNote.id,
+                deletingNote.updated_at
+            );
 
             setNotes((previousNotes) =>
                 previousNotes.filter(
@@ -189,7 +193,7 @@ const Dashboard = () => {
             setDeletingNote(null);
         } catch (err) {
             if (err.response?.status === 404) {
-                // Another tab may have already deleted this note.
+                
                 setNotes((previousNotes) =>
                     previousNotes.filter(
                         (note) => note.id !== deletingNote.id
@@ -198,6 +202,44 @@ const Dashboard = () => {
 
                 setDeletingNote(null);
                 setDeleteError("");
+                return;
+            }
+
+            if (err.response?.status === 409) {
+                try {
+                    const response = await getNote(deletingNote.id);
+                    const latestNote = response.note;
+
+                    setNotes((previousNotes) =>
+                        previousNotes.map((note) =>
+                            note.id === latestNote.id
+                                ? latestNote
+                                : note
+                        )
+                    );
+
+                    setDeletingNote(latestNote);
+
+                    setDeleteError(
+                        "This note was updated elsewhere. Review the latest version and confirm deletion again if you still want to delete it."
+                    );
+                } catch (refreshError) {
+                    if (refreshError.response?.status === 404) {
+                        setNotes((previousNotes) =>
+                            previousNotes.filter(
+                                (note) => note.id !== deletingNote.id
+                            )
+                        );
+
+                        setDeletingNote(null);
+                        setDeleteError("");
+                    } else {
+                        setDeleteError(
+                            "This note changed elsewhere, but its latest version could not be loaded. Please refresh your dashboard."
+                        );
+                    }
+                }
+
                 return;
             }
 

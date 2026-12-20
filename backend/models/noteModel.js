@@ -1,11 +1,18 @@
 const pool = require("../config/db");
 
+const timestampProjection = `
+    to_char(
+        updated_at,
+        'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+    ) AS updated_at
+`;
+
 const createNote = async (userId, title, content) => {
     const query = `
         INSERT INTO notes (user_id, title, content)
         VALUES ($1, $2, $3)
         RETURNING id, user_id, title, content, created_at,
-                  updated_at::text AS updated_at;
+                  ${timestampProjection};
     `;
 
     const result = await pool.query(query, [userId, title, content]);
@@ -15,7 +22,7 @@ const createNote = async (userId, title, content) => {
 const getNotesByUserId = async (userId) => {
     const query = `
         SELECT id, user_id, title, content, created_at,
-               updated_at::text AS updated_at
+               ${timestampProjection}
         FROM notes
         WHERE user_id = $1
         ORDER BY updated_at DESC;
@@ -28,7 +35,7 @@ const getNotesByUserId = async (userId) => {
 const getNoteById = async (noteId, userId) => {
     const query = `
         SELECT id, user_id, title, content, created_at,
-               updated_at::text AS updated_at
+               ${timestampProjection}
         FROM notes
         WHERE id = $1 AND user_id = $2;
     `;
@@ -51,9 +58,14 @@ const updateNote = async (
             updated_at = CURRENT_TIMESTAMP
         WHERE id = $3
           AND user_id = $4
-          AND updated_at = $5::timestamptz
+          AND (
+              $5::text IS NULL
+              OR updated_at = (
+                  $5::timestamptz AT TIME ZONE 'UTC'
+              )
+          )
         RETURNING id, user_id, title, content, created_at,
-                  updated_at::text AS updated_at;
+                  ${timestampProjection};
     `;
 
     const result = await pool.query(query, [
@@ -61,20 +73,36 @@ const updateNote = async (
         content,
         noteId,
         userId,
-        expectedUpdatedAt
+        expectedUpdatedAt ?? null
     ]);
 
     return result.rows[0];
 };
 
-const deleteNote = async (noteId, userId) => {
+const deleteNote = async (
+    noteId,
+    userId,
+    expectedUpdatedAt
+) => {
     const query = `
         DELETE FROM notes
-        WHERE id = $1 AND user_id = $2
+        WHERE id = $1
+          AND user_id = $2
+          AND (
+              $3::text IS NULL
+              OR updated_at = (
+                  $3::timestamptz AT TIME ZONE 'UTC'
+              )
+          )
         RETURNING *;
     `;
 
-    const result = await pool.query(query, [noteId, userId]);
+    const result = await pool.query(query, [
+        noteId,
+        userId,
+        expectedUpdatedAt ?? null
+    ]);
+
     return result.rows[0];
 };
 

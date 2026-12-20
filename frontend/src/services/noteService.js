@@ -20,7 +20,12 @@ export const updateNote = async (id, noteData) => {
     return response.data;
 };
 
-export const deleteNote = async (id) => {
-    const response = await api.delete(`/notes/${id}`);
+export const deleteNote = async (id, expectedUpdatedAt) => {
+    const response = await api.delete(`/notes/${id}`, {
+        data: {
+            expectedUpdatedAt,
+        },
+    });
+
     return response.data;
 };
