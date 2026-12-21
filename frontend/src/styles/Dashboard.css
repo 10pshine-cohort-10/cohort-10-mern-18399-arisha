@@ -568,6 +568,8 @@
 .confirm-modal {
     width: 100%;
     max-width: 410px;
+    max-height: 90vh;
+    overflow-y: auto;
     background: white;
     padding: 30px;
     border-radius: 16px;
