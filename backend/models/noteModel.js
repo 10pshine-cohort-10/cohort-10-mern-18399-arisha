@@ -9,8 +9,8 @@ const timestampProjection = `
 
 const createNote = async (userId, title, content) => {
     const query = `
-        INSERT INTO notes (user_id, title, content)
-        VALUES ($1, $2, $3)
+        INSERT INTO notes (user_id, title, content, updated_at)
+        VALUES ($1, $2, $3, CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
         RETURNING id, user_id, title, content, created_at,
                   ${timestampProjection};
     `;
@@ -55,7 +55,7 @@ const updateNote = async (
         UPDATE notes
         SET title = $1,
             content = $2,
-            updated_at = CURRENT_TIMESTAMP
+            updated_at = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
         WHERE id = $3
           AND user_id = $4
           AND (

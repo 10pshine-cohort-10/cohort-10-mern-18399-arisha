@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 
 const ConfirmDialog = ({
+    note,
     onConfirm,
     onCancel,
     deleting,
@@ -131,6 +132,17 @@ const ConfirmDialog = ({
                     Are you sure you want to delete this note?
                     This action cannot be undone.
                 </p>
+                {note && (
+    <div>
+        <strong>{note.title}</strong>
+        <p>{note.content
+            ? new DOMParser()
+                .parseFromString(note.content, "text/html")
+                .body.textContent
+            : "No content"}
+        </p>
+    </div>
+)}
 
                 {error && (
                     <p className="field-error" role="alert">

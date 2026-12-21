@@ -16,7 +16,6 @@ const isValidNoteId = (id) => {
     );
 };
 
-// Validate ISO timestamps, including actual calendar dates.
 const isValidTimestamp = (value) => {
     if (typeof value !== "string") {
         return false;
@@ -50,11 +49,12 @@ const isValidTimestamp = (value) => {
     const sec = Number(second);
 
     if (
-        m < 1 || m > 12 ||
-        h > 23 ||
-        min > 59 ||
-        sec > 59
-    ) {
+      y < 1 ||
+      m < 1 || m > 12 ||
+      h > 23 ||
+      min > 59 ||
+      sec > 59
+) {
         return false;
     }
 
@@ -81,9 +81,9 @@ const isValidTimestamp = (value) => {
         const offsetMinutes = Number(offsetMatch[2]);
 
         if (
-            offsetHours > 23 ||
-            offsetMinutes > 59
-        ) {
+        offsetHours > 15 ||
+        offsetMinutes > 59
+    ) {
             return false;
         }
     }

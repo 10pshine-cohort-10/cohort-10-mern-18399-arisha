@@ -461,6 +461,7 @@ const Dashboard = () => {
 
                 {deletingNote && (
                     <ConfirmDialog
+                        note={deletingNote}
                         onConfirm={handleDeleteNote}
                         onCancel={() => {
                             if (!deleting) {

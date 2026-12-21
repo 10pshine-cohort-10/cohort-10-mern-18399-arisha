@@ -21,6 +21,7 @@ const NoteEditor = ({
     const [latestUpdatedAt, setLatestUpdatedAt] = useState(
     note?.updated_at || null
 );
+   const [latestNote, setLatestNote] = useState(null);
 
     const modalRef = useRef(null);
     const titleInputRef = useRef(null);
@@ -156,30 +157,28 @@ const NoteEditor = ({
             onClose();
         }  catch (err) {
             if (
-                note &&
-                err.response?.status === 409
-            ) {
-                try {
-                    const latestResponse = await getNote(note.id);
+    note &&
+    err.response?.status === 409
+) {
+    try {
+        const latestResponse = await getNote(note.id);
 
-                    setLatestUpdatedAt(
-                        latestResponse.note.updated_at
-                    );
+        setLatestNote(latestResponse.note);
 
-                    setSaveError(
-                        "This note was updated in another session. Your draft has been preserved. Review your changes and click Save Changes again to save them."
-                    );
-                } catch {
-                    setSaveError(
-                        "This note was updated elsewhere. Your draft is preserved, but the latest version could not be loaded. Please close and reopen the note after refreshing your dashboard."
-                    );
-                }
-            } else {
-                setSaveError(
-                    err.response?.data?.message ||
-                    "Unable to save your note. Please try again."
-                );
-            }
+        setSaveError(
+            "This note was updated in another session. Review the latest version below before deciding whether to overwrite it."
+        );
+    } catch {
+        setSaveError(
+            "This note was updated elsewhere. Your draft is preserved, but the latest version could not be loaded. Please refresh your dashboard and reopen the note."
+        );
+    }
+} else {
+    setSaveError(
+        err.response?.data?.message ||
+        "Unable to save your note. Please try again."
+    );
+}
         }finally {
             setSaving(false);
             editor?.setEditable(true, false);
@@ -344,7 +343,34 @@ const NoteEditor = ({
                             {saveError}
                         </p>
                     )}
+                    {latestNote && (
+    <div className="field-error" role="alert">
+        <strong>Latest saved version</strong>
 
+        <p>Title: {latestNote.title}</p>
+
+        <p>
+            Content:{" "}
+            {new DOMParser()
+                .parseFromString(latestNote.content, "text/html")
+                .body.textContent}
+        </p>
+
+        <button
+            type="button"
+            onClick={() => {
+                setLatestUpdatedAt(latestNote.updated_at);
+                setLatestNote(null);
+                setSaveError(
+                    "You approved overwriting the latest version. Review your draft and click Save Changes to continue."
+                );
+            }}
+            disabled={saving}
+        >
+            I reviewed this version — allow overwrite
+        </button>
+    </div>
+)}
                     <div className="editor-actions">
                         <button
                             type="button"
