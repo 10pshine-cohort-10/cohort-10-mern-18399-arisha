@@ -22,6 +22,7 @@ const NoteEditor = ({
     note?.updated_at || null
 );
    const [latestNote, setLatestNote] = useState(null);
+   const [recoveredCreateNote, setRecoveredCreateNote] = useState(null);
    const [draftForCopy, setDraftForCopy] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
 
@@ -143,6 +144,8 @@ const NoteEditor = ({
             return;
         }
 
+        let replayedNote = null;
+
         try {
             setSaving(true);
             editor?.setEditable(false, false);
@@ -157,81 +160,117 @@ const NoteEditor = ({
 
             let savedNote;
 
-if (note) {
-    const response = await updateNote(note.id, noteData);
-    savedNote = response.note;
-} else {
-    if (!createRequestRef.current.payload) {
-        createRequestRef.current.payload = {
-            title: noteData.title,
-            content: noteData.content,
-        };
-    }
+            if (note || recoveredCreateNote) {
+                const targetNote = note || recoveredCreateNote;
+                const response = await updateNote(targetNote.id, {
+                    ...noteData,
+                    expectedUpdatedAt: note
+                        ? latestUpdatedAt
+                        : targetNote.updated_at,
+                });
+                savedNote = response.note;
+            } else {
+                if (!createRequestRef.current.payload) {
+                    createRequestRef.current.payload = {
+                        title: noteData.title,
+                        content: noteData.content,
+                    };
+                }
 
-    const originalPayload = createRequestRef.current.payload;
+                const originalPayload = createRequestRef.current.payload;
+                const createResponse = await createNote(
+                    originalPayload,
+                    createRequestRef.current.clientRequestId
+                );
 
-    const createResponse = await createNote(
-        originalPayload,
-        createRequestRef.current.clientRequestId
-    );
+                savedNote = createResponse.note;
+                replayedNote = savedNote;
 
-    savedNote = createResponse.note;
+                const matchesCurrentDraft =
+                    savedNote.title === noteData.title &&
+                    savedNote.content === noteData.content;
 
-    const draftChanged =
-        noteData.title !== originalPayload.title ||
-        noteData.content !== originalPayload.content;
+                const matchesOriginalPayload =
+                    savedNote.title === originalPayload.title &&
+                    savedNote.content === originalPayload.content;
 
-    if (draftChanged) {
-        const updateResponse = await updateNote(savedNote.id, {
-            ...noteData,
-            expectedUpdatedAt: savedNote.updated_at,
-        });
+                if (!matchesCurrentDraft && !matchesOriginalPayload) {
+                    setLatestNote(savedNote);
+                    setSaveError(
+                        "The recovered note has changed in another session. Review the latest version below before deciding whether to overwrite it."
+                    );
+                    return;
+                }
 
-        savedNote = updateResponse.note;
-    }
+                if (matchesOriginalPayload && !matchesCurrentDraft) {
+                    const updateResponse = await updateNote(savedNote.id, {
+                        ...noteData,
+                        expectedUpdatedAt: savedNote.updated_at,
+                    });
+                    savedNote = updateResponse.note;
+                }
+            }
 
-    if (
-        savedNote.title !== noteData.title ||
-        savedNote.content !== noteData.content
-    ) {
-        throw new Error(
-            "Your latest edits could not be confirmed as saved. Please try again."
-        );
-    }
-}
+            if (
+                savedNote.title !== noteData.title ||
+                savedNote.content !== noteData.content
+            ) {
+                throw new Error(
+                    "Your latest edits could not be confirmed as saved. Please try again."
+                );
+            }
 
 onSaved(savedNote);
 onClose();
 
-        }  catch (err) {
+        } catch (err) {
             if (
-    note &&
-    err.response?.status === 409
-) {
-    try {
-        const latestResponse = await getNote(note.id);
+                !note &&
+                !recoveredCreateNote &&
+                !replayedNote &&
+                err.response?.status === 413
+            ) {
+                createRequestRef.current.payload = null;
+            }
 
-        setLatestNote(latestResponse.note);
+            if (
+                (note || recoveredCreateNote || replayedNote) &&
+                err.response?.status === 409
+            ) {
+                try {
+                    const targetNote = note || recoveredCreateNote || replayedNote;
+                    const latestResponse = await getNote(targetNote.id);
 
-        setSaveError(
-            "This note was updated in another session. Review the latest version below before deciding whether to overwrite it."
-        );
-    } catch {
-    setDraftForCopy(
-        `${title.trim()}\n\n${plainContent}`
-    );
+                    setLatestNote(latestResponse.note);
+                    setSaveError(
+                        "This note was updated in another session. Review the latest version below before deciding whether to overwrite it."
+                    );
+                } catch {
+                    setDraftForCopy(
+                        `${title.trim()}\n\n${plainContent}`
+                    );
 
-    setSaveError(
-        "This note was updated elsewhere, but the latest version could not be loaded. Your draft is preserved below. Copy it before closing."
-    );
-}
+                    setSaveError(
+                        "This note was updated elsewhere, but the latest version could not be loaded. Your draft is preserved below. Copy it before closing."
+                    );
+                }
+            } else {
+                if (
+                    !note &&
+                    !recoveredCreateNote &&
+                    err.response?.status === 409
+                ) {
+                    createRequestRef.current = {
+                        clientRequestId: window.crypto.randomUUID(),
+                        payload: null,
+                    };
+                }
 
-} else {
-    setSaveError(
-        err.response?.data?.message ||
-        "Unable to save your note. Please try again."
-    );
-}
+                setSaveError(
+                    err.response?.data?.message ||
+                    "Unable to save your note. Please try again."
+                );
+            }
         }finally {
             setSaving(false);
         }
@@ -454,7 +493,12 @@ onClose();
         <button
             type="button"
             onClick={() => {
-                setLatestUpdatedAt(latestNote.updated_at);
+                if (note) {
+                    setLatestUpdatedAt(latestNote.updated_at);
+                } else {
+                    setRecoveredCreateNote(latestNote);
+                }
+
                 setLatestNote(null);
                 setSaveError(
                     "You approved overwriting the latest version. Review your draft and click Save Changes to continue."
@@ -483,7 +527,7 @@ onClose();
                         >
                             {saving
                                 ? "Saving..."
-                                : note
+                                : note || recoveredCreateNote
                                     ? "Save Changes"
                                     : "Create Note"}
                         </button>
