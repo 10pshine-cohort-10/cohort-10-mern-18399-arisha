@@ -27,9 +27,10 @@ const NoteEditor = ({
 
     const modalRef = useRef(null);
     const titleInputRef = useRef(null);
-    const clientRequestIdRef = useRef(
-    window.crypto.randomUUID()
-);
+    const createRequestRef = useRef({
+    clientRequestId: window.crypto.randomUUID(),
+    payload: null,
+});
 
     const editor = useEditor({
         extensions: [StarterKit],
@@ -46,8 +47,8 @@ const NoteEditor = ({
 
     useEffect(() => {
         // Programmatic editability changes must not mark content as edited.
-        editor?.setEditable(!saving, false);
-    }, [editor, saving]);
+        editor?.setEditable(!saving && !draftForCopy, false);
+    }, [editor, saving, draftForCopy]);
 
     // Manage initial focus, keyboard containment, and focus restoration.
     useEffect(() => {
@@ -154,15 +155,54 @@ const NoteEditor = ({
                 }),
             };
 
-            const response = note
-                ? await updateNote(note.id, noteData)
-                : await createNote(
-                    noteData,
-                    clientRequestIdRef.current
-);
+            let savedNote;
 
-            onSaved(response.note);
-            onClose();
+if (note) {
+    const response = await updateNote(note.id, noteData);
+    savedNote = response.note;
+} else {
+    if (!createRequestRef.current.payload) {
+        createRequestRef.current.payload = {
+            title: noteData.title,
+            content: noteData.content,
+        };
+    }
+
+    const originalPayload = createRequestRef.current.payload;
+
+    const createResponse = await createNote(
+        originalPayload,
+        createRequestRef.current.clientRequestId
+    );
+
+    savedNote = createResponse.note;
+
+    const draftChanged =
+        noteData.title !== originalPayload.title ||
+        noteData.content !== originalPayload.content;
+
+    if (draftChanged) {
+        const updateResponse = await updateNote(savedNote.id, {
+            ...noteData,
+            expectedUpdatedAt: savedNote.updated_at,
+        });
+
+        savedNote = updateResponse.note;
+    }
+
+    if (
+        savedNote.title !== noteData.title ||
+        savedNote.content !== noteData.content
+    ) {
+        throw new Error(
+            "Your latest edits could not be confirmed as saved. Please try again."
+        );
+    }
+}
+
+onSaved(savedNote);
+onClose();
+
         }  catch (err) {
             if (
     note &&
@@ -194,7 +234,6 @@ const NoteEditor = ({
 }
         }finally {
             setSaving(false);
-            editor?.setEditable(true, false);
         }
     };
 
@@ -208,7 +247,7 @@ const NoteEditor = ({
             type="button"
             className={`format-btn ${active ? "format-active" : ""}`}
             onClick={action}
-            disabled={saving || !editor}
+            disabled={saving || Boolean(draftForCopy) || !editor}
             title={accessibleLabel}
             aria-label={accessibleLabel}
             aria-pressed={active}
@@ -269,7 +308,7 @@ const NoteEditor = ({
                         placeholder="Give your note a title..."
                         maxLength={255}
                         value={title}
-                        disabled={saving}
+                        disabled={saving || Boolean(draftForCopy)}
                         onChange={(event) => {
                             setTitle(event.target.value);
 
@@ -440,7 +479,7 @@ const NoteEditor = ({
                         <button
                             type="submit"
                             className="save-btn"
-                            disabled={saving || !editor}
+                            disabled={saving || Boolean(draftForCopy) || !editor}
                         >
                             {saving
                                 ? "Saving..."

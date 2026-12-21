@@ -147,8 +147,7 @@ describe("Notes API", function () {
         throw error;
     }
 });
-
-    it("should reject an update using an outdated timestamp", async function () {
+ it("should reject an update using an outdated timestamp", async function () {
     try {
         const note = await createNote();
 
@@ -249,6 +248,41 @@ describe("Notes API", function () {
             throw error;
         }
     });
+
+it("should not recreate a deleted note when the same client request ID is reused", async function () {
+    const clientRequestId = require("crypto").randomUUID();
+
+    const createResponse = await request(app)
+        .post("/api/notes")
+        .set("Authorization", `Bearer ${firstToken}`)
+        .send({
+            title: "Idempotency Test",
+            content: "Test content",
+            clientRequestId,
+        });
+
+    expect(createResponse.status).to.equal(201);
+
+    const noteId = createResponse.body.note.id;
+
+    const deleteResponse = await request(app)
+        .delete(`/api/notes/${noteId}`)
+        .set("Authorization", `Bearer ${firstToken}`);
+
+    expect(deleteResponse.status).to.equal(200);
+
+    const retryResponse = await request(app)
+        .post("/api/notes")
+        .set("Authorization", `Bearer ${firstToken}`)
+        .send({
+            title: "Idempotency Test",
+            content: "Test content",
+            clientRequestId,
+        });
+
+    expect(retryResponse.status).to.equal(409);
+});
+
 
     it("should return 404 for a deleted note", async function () {
         try {

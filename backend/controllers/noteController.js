@@ -132,6 +132,13 @@ const createNoteController = async (req, res, next) => {
        clientRequestId
 );
 
+     if (!note) {
+    return res.status(409).json({
+        success: false,
+        message: "This create request was already used and its note has been deleted."
+    });
+}
+
         res.status(201).json({
             success: true,
             message: "Note created successfully",

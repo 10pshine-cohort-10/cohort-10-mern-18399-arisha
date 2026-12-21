@@ -43,6 +43,23 @@ await pool.query(`
     WHERE client_request_id IS NOT NULL;
 `);
 
+await pool.query(`
+    CREATE TABLE IF NOT EXISTS note_create_requests (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        client_request_id UUID NOT NULL,
+        note_id INTEGER REFERENCES notes(id) ON DELETE SET NULL,
+        PRIMARY KEY (user_id, client_request_id)
+    );
+`);
+
+await pool.query(`
+    INSERT INTO note_create_requests (user_id, client_request_id, note_id)
+    SELECT user_id, client_request_id, id
+    FROM notes
+    WHERE client_request_id IS NOT NULL
+    ON CONFLICT (user_id, client_request_id) DO NOTHING;
+`);
+
     } catch (error) {
         console.error("Database initialization failed:", error.message);
         throw error;
