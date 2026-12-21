@@ -10,8 +10,12 @@ export const getNote = async (id) => {
     return response.data;
 };
 
-export const createNote = async (noteData) => {
-    const response = await api.post("/notes", noteData);
+export const createNote = async (noteData, clientRequestId) => {
+    const response = await api.post("/notes", {
+        ...noteData,
+        clientRequestId,
+    });
+
     return response.data;
 };
 

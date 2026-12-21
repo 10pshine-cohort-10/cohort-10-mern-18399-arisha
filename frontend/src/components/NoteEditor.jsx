@@ -22,9 +22,14 @@ const NoteEditor = ({
     note?.updated_at || null
 );
    const [latestNote, setLatestNote] = useState(null);
+   const [draftForCopy, setDraftForCopy] = useState("");
+  const [copyMessage, setCopyMessage] = useState("");
 
     const modalRef = useRef(null);
     const titleInputRef = useRef(null);
+    const clientRequestIdRef = useRef(
+    window.crypto.randomUUID()
+);
 
     const editor = useEditor({
         extensions: [StarterKit],
@@ -151,7 +156,10 @@ const NoteEditor = ({
 
             const response = note
                 ? await updateNote(note.id, noteData)
-                : await createNote(noteData);
+                : await createNote(
+                    noteData,
+                    clientRequestIdRef.current
+);
 
             onSaved(response.note);
             onClose();
@@ -169,10 +177,15 @@ const NoteEditor = ({
             "This note was updated in another session. Review the latest version below before deciding whether to overwrite it."
         );
     } catch {
-        setSaveError(
-            "This note was updated elsewhere. Your draft is preserved, but the latest version could not be loaded. Please refresh your dashboard and reopen the note."
-        );
-    }
+    setDraftForCopy(
+        `${title.trim()}\n\n${plainContent}`
+    );
+
+    setSaveError(
+        "This note was updated elsewhere, but the latest version could not be loaded. Your draft is preserved below. Copy it before closing."
+    );
+}
+
 } else {
     setSaveError(
         err.response?.data?.message ||
@@ -343,6 +356,49 @@ const NoteEditor = ({
                             {saveError}
                         </p>
                     )}
+                    {draftForCopy && (
+    <div className="field-error" role="alert">
+        <strong>Your unsaved draft</strong>
+
+        <p>
+            Copy this text somewhere safe before closing.
+        </p>
+
+        <textarea
+            value={draftForCopy}
+            readOnly
+            rows={6}
+            aria-label="Your unsaved note draft"
+            onFocus={(event) => event.target.select()}
+            style={{
+                width: "100%",
+                marginTop: "10px",
+                padding: "10px",
+                resize: "vertical",
+            }}
+        />
+
+        <button
+            type="button"
+            onClick={async () => {
+                try {
+                    await navigator.clipboard.writeText(
+                        draftForCopy
+                    );
+                    setCopyMessage("Draft copied successfully.");
+                } catch {
+                    setCopyMessage(
+                        "Automatic copying failed. Select the text above and copy it manually."
+                    );
+                }
+            }}
+        >
+            Copy draft
+        </button>
+
+        {copyMessage && <p>{copyMessage}</p>}
+    </div>
+)}
                     {latestNote && (
     <div className="field-error" role="alert">
         <strong>Latest saved version</strong>

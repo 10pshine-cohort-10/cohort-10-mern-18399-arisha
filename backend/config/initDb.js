@@ -31,6 +31,18 @@ const initializeDatabase = async () => {
         await pool.query(createNotesTable);
         console.log("Notes table created successfully!");
 
+        await pool.query(`
+    ALTER TABLE notes
+    ADD COLUMN IF NOT EXISTS client_request_id UUID;
+`);
+
+await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS
+    notes_user_client_request_id_unique
+    ON notes (user_id, client_request_id)
+    WHERE client_request_id IS NOT NULL;
+`);
+
     } catch (error) {
         console.error("Database initialization failed:", error.message);
         throw error;

@@ -2,26 +2,59 @@ const pool = require("../config/db");
 
 const timestampProjection = `
     to_char(
+        created_at,
+        'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+    ) AS created_at,
+    to_char(
         updated_at,
         'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
     ) AS updated_at
 `;
 
-const createNote = async (userId, title, content) => {
+const createNote = async (
+    userId,
+    title,
+    content,
+    clientRequestId
+) => {
     const query = `
-        INSERT INTO notes (user_id, title, content, updated_at)
-        VALUES ($1, $2, $3, CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
-        RETURNING id, user_id, title, content, created_at,
+        INSERT INTO notes (
+            user_id,
+            title,
+            content,
+            created_at,
+            updated_at,
+            client_request_id
+        )
+        VALUES (
+            $1,
+            $2,
+            $3,
+            CURRENT_TIMESTAMP AT TIME ZONE 'UTC',
+            CURRENT_TIMESTAMP AT TIME ZONE 'UTC',
+            $4
+        )
+        ON CONFLICT (user_id, client_request_id)
+        WHERE client_request_id IS NOT NULL
+        DO UPDATE SET
+            client_request_id = EXCLUDED.client_request_id
+        RETURNING id, user_id, title, content,
                   ${timestampProjection};
     `;
 
-    const result = await pool.query(query, [userId, title, content]);
+    const result = await pool.query(query, [
+        userId,
+        title,
+        content,
+        clientRequestId ?? null,
+    ]);
+
     return result.rows[0];
 };
 
 const getNotesByUserId = async (userId) => {
     const query = `
-        SELECT id, user_id, title, content, created_at,
+        SELECT id, user_id, title, content,
                ${timestampProjection}
         FROM notes
         WHERE user_id = $1
@@ -34,7 +67,7 @@ const getNotesByUserId = async (userId) => {
 
 const getNoteById = async (noteId, userId) => {
     const query = `
-        SELECT id, user_id, title, content, created_at,
+        SELECT id, user_id, title, content,
                ${timestampProjection}
         FROM notes
         WHERE id = $1 AND user_id = $2;
@@ -64,7 +97,7 @@ const updateNote = async (
                   $5::timestamptz AT TIME ZONE 'UTC'
               )
           )
-        RETURNING id, user_id, title, content, created_at,
+        RETURNING id, user_id, title, content,
                   ${timestampProjection};
     `;
 
@@ -73,7 +106,7 @@ const updateNote = async (
         content,
         noteId,
         userId,
-        expectedUpdatedAt ?? null
+        expectedUpdatedAt ?? null,
     ]);
 
     return result.rows[0];
@@ -100,7 +133,7 @@ const deleteNote = async (
     const result = await pool.query(query, [
         noteId,
         userId,
-        expectedUpdatedAt ?? null
+        expectedUpdatedAt ?? null,
     ]);
 
     return result.rows[0];
@@ -111,5 +144,5 @@ module.exports = {
     getNotesByUserId,
     getNoteById,
     updateNote,
-    deleteNote
+    deleteNote,
 };

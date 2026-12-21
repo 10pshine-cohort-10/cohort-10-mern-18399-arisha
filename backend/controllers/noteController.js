@@ -93,7 +93,19 @@ const isValidTimestamp = (value) => {
 
 const createNoteController = async (req, res, next) => {
     try {
-        const { title, content } = req.body || {};
+        const { title, content, clientRequestId } = req.body || {};
+        if (
+    clientRequestId !== undefined &&
+    (
+        typeof clientRequestId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clientRequestId)
+    )
+) {
+    return res.status(400).json({
+        success: false,
+        message: "A valid client request ID is required",
+    });
+}
 
         if (
             typeof title !== "string" ||
@@ -113,11 +125,12 @@ const createNoteController = async (req, res, next) => {
             });
         }
 
-        const note = await createNote(
-            req.user.id,
-            title.trim(),
-            content || ""
-        );
+     const note = await createNote(
+       req.user.id,
+       title.trim(),
+       content || "",
+       clientRequestId
+);
 
         res.status(201).json({
             success: true,
