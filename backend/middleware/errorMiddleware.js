@@ -42,7 +42,10 @@ const errorMiddleware = (err, req, res, next) => {
 
     if (isMalformedJson) {
         message = "Invalid JSON in request body";
-    } else if (finalStatusCode < 500 && typeof err?.message === "string") {
+    } else if (
+        finalStatusCode < 500 &&
+        typeof err?.message === "string"
+    ) {
         message = err.message;
     }
 

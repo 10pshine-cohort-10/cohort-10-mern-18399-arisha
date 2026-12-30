@@ -1,9 +1,33 @@
 const { Client } = require("pg");
 
+const normalizeHost = (host) => {
+    const normalizedHost = String(host)
+        .toLowerCase()
+        .replace(/\.$/, "");
+
+    if (
+        normalizedHost === "localhost" ||
+        normalizedHost === "127.0.0.1" ||
+        normalizedHost === "::1"
+    ) {
+        return "loopback";
+    }
+
+    return normalizedHost;
+};
+
 const getDatabaseTarget = (connectionString) => {
+    if (
+        typeof connectionString !== "string" ||
+        connectionString.trim() === ""
+    ) {
+        throw new Error("A valid database connection URL is required.");
+    }
+
     const client = new Client({
         connectionString,
- });
+    });
+
     const { host, port, database } = client.connectionParameters;
 
     if (!host || !database) {
@@ -13,7 +37,7 @@ const getDatabaseTarget = (connectionString) => {
     }
 
     return {
-        host: String(host).toLowerCase().replace(/\.$/, ""),
+        host: normalizeHost(host),
         port: Number(port),
         database: String(database),
     };
@@ -30,21 +54,14 @@ const assertSeparateDatabases = (testUrl, developmentUrl) => {
     const developmentTarget = getDatabaseTarget(developmentUrl);
 
     const sameDatabase =
-        testTarget.database === developmentTarget.database;
-
-    const sameEndpoint =
         testTarget.host === developmentTarget.host &&
-        testTarget.port === developmentTarget.port;
+        testTarget.port === developmentTarget.port &&
+        testTarget.database === developmentTarget.database;
 
     if (sameDatabase) {
         throw new Error(
-            "Test and development database names must be different."
-        );
-    }
-
-    if (sameEndpoint) {
-        throw new Error(
-            "Test and development databases must use separate database endpoints."
+            "Test and development databases must have different database names. " +
+            "Use a dedicated test database to prevent accidental data loss."
         );
     }
 };
