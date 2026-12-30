@@ -127,7 +127,7 @@ describe("Notes API", function () {
         }
     });
 
-    it("should update a note", async function () {
+      it("should update a note", async function () {
         try {
             const note = await createNote();
 
@@ -137,15 +137,49 @@ describe("Notes API", function () {
                 .send({
                     title: "Updated Testing Notes",
                     content: "Updated content",
+                    expectedUpdatedAt: note.updated_at,
                 });
 
             expect(response.status).to.equal(200);
             expect(response.body.note.title).to.equal("Updated Testing Notes");
+            expect(response.body.note.content).to.equal("Updated content");
         } catch (error) {
             throw error;
         }
     });
 
+    it("should reject an update using an outdated timestamp", async function () {
+        try {
+            const note = await createNote();
+
+            const firstUpdate = await request(app)
+                .put(`/api/notes/${note.id}`)
+                .set("Authorization", `Bearer ${firstToken}`)
+                .send({
+                    title: "First Update",
+                    content: "Latest content",
+                    expectedUpdatedAt: note.updated_at,
+                });
+
+            expect(firstUpdate.status).to.equal(200);
+
+            const secondUpdate = await request(app)
+                .put(`/api/notes/${note.id}`)
+                .set("Authorization", `Bearer ${firstToken}`)
+                .send({
+                    title: "Outdated Update",
+                    content: "This should not overwrite the latest content",
+                    expectedUpdatedAt: note.updated_at,
+                });
+
+            expect(secondUpdate.status).to.equal(409);
+            expect(secondUpdate.body.message).to.include(
+                "updated elsewhere"
+            );
+        } catch (error) {
+            throw error;
+        }
+    });
     it("should prevent another user from accessing the note", async function () {
         try {
             const note = await createNote();
@@ -213,6 +247,40 @@ describe("Notes API", function () {
         }
     });
 
+    it("should not recreate a deleted note when the same client request ID is reused", async function () {
+        const clientRequestId = require("crypto").randomUUID();
+
+        const createResponse = await request(app)
+            .post("/api/notes")
+            .set("Authorization", `Bearer ${firstToken}`)
+            .send({
+                title: "Idempotency Test",
+                content: "Test content",
+                clientRequestId,
+            });
+
+        expect(createResponse.status).to.equal(201);
+
+        const noteId = createResponse.body.note.id;
+
+        const deleteResponse = await request(app)
+            .delete(`/api/notes/${noteId}`)
+            .set("Authorization", `Bearer ${firstToken}`);
+
+        expect(deleteResponse.status).to.equal(200);
+
+        const retryResponse = await request(app)
+            .post("/api/notes")
+            .set("Authorization", `Bearer ${firstToken}`)
+            .send({
+                title: "Idempotency Test",
+                content: "Test content",
+                clientRequestId,
+            });
+
+        expect(retryResponse.status).to.equal(409);
+    });
+
     it("should return 404 for a deleted note", async function () {
         try {
             const note = await createNote();
@@ -232,4 +300,3 @@ describe("Notes API", function () {
             throw error;
         }
     });
-});

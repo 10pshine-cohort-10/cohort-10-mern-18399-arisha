@@ -16,7 +16,7 @@ describe("Authentication API", function () {
     const registerUser = async () => {
         try {
             const email = generateEmail();
-             createdEmails.push(email);
+            createdEmails.push(email);
 
             const response = await request(app)
                 .post("/api/auth/signup")
@@ -27,8 +27,6 @@ describe("Authentication API", function () {
                 });
 
             expect(response.status).to.equal(201);
-
-           
 
             return email;
         } catch (error) {
@@ -69,7 +67,7 @@ describe("Authentication API", function () {
 
     it("should register a new user", async function () {
         try {
-            const email = generateEmail();
+             const email = generateEmail();
             createdEmails.push(email);
 
             const response = await request(app)
@@ -84,7 +82,6 @@ describe("Authentication API", function () {
             expect(response.body.success).to.equal(true);
             expect(response.body.user.email).to.equal(email);
 
-            
         } catch (error) {
             throw error;
         }

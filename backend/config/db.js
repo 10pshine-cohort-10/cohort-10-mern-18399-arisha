@@ -24,6 +24,10 @@ if (isTest) {
 
 const pool = new Pool({
     connectionString: databaseUrl,
+    options: [
+        process.env.PGOPTIONS,
+        "-c timezone=UTC",
+    ].filter(Boolean).join(" "),
 });
 
 pool.on("error", (error) => {

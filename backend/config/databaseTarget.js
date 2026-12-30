@@ -1,7 +1,9 @@
 const { Client } = require("pg");
 
 const normalizeHost = (host) => {
-    const normalizedHost = String(host).toLowerCase();
+    const normalizedHost = String(host)
+        .toLowerCase()
+        .replace(/\.$/, "");
 
     if (
         normalizedHost === "localhost" ||
@@ -52,6 +54,8 @@ const assertSeparateDatabases = (testUrl, developmentUrl) => {
     const developmentTarget = getDatabaseTarget(developmentUrl);
 
     const sameDatabase =
+        testTarget.host === developmentTarget.host &&
+        testTarget.port === developmentTarget.port &&
         testTarget.database === developmentTarget.database;
 
     if (sameDatabase) {
