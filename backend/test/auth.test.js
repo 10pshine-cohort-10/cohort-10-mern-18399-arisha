@@ -14,27 +14,25 @@ describe("Authentication API", function () {
             .slice(2)}@example.com`;
 
     const registerUser = async () => {
-        try {
-            const email = generateEmail();
-             createdEmails.push(email);
+    try {
+        const email = generateEmail();
+        createdEmails.push(email);
 
-            const response = await request(app)
-                .post("/api/auth/signup")
-                .send({
-                    name: "Mocha Test User",
-                    email,
-                    password,
-                });
+        const response = await request(app)
+            .post("/api/auth/signup")
+            .send({
+                name: "Mocha Test User",
+                email,
+                password,
+            });
 
-            expect(response.status).to.equal(201);
+        expect(response.status).to.equal(201);
 
-           
-
-            return email;
-        } catch (error) {
-            throw error;
-        }
-    };
+        return email;
+    } catch (error) {
+        throw error;
+    }
+};
 
     const loginUser = async (email) => {
         try {
@@ -68,27 +66,25 @@ describe("Authentication API", function () {
     });
 
     it("should register a new user", async function () {
-        try {
-            const email = generateEmail();
-            createdEmails.push(email);
+    try {
+        const email = generateEmail();
+        createdEmails.push(email);
 
-            const response = await request(app)
-                .post("/api/auth/signup")
-                .send({
-                    name: "Mocha Test User",
-                    email,
-                    password,
-                });
+        const response = await request(app)
+            .post("/api/auth/signup")
+            .send({
+                name: "Mocha Test User",
+                email,
+                password,
+            });
 
-            expect(response.status).to.equal(201);
-            expect(response.body.success).to.equal(true);
-            expect(response.body.user.email).to.equal(email);
-
-            
-        } catch (error) {
-            throw error;
-        }
-    });
+        expect(response.status).to.equal(201);
+        expect(response.body.success).to.equal(true);
+        expect(response.body.user.email).to.equal(email);
+    } catch (error) {
+        throw error;
+    }
+});
 
     it("should reject duplicate email registration", async function () {
         try {

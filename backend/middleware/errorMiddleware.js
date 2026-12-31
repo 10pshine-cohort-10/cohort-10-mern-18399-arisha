@@ -1,16 +1,16 @@
-
 const logger = require("../config/logger");
 
 const errorMiddleware = (err, req, res, next) => {
+    if (res.headersSent) {
+        return next(err);
+    }
+
     const isMalformedJson =
-        err &&
+        err?.type === "entity.parse.failed" ||
         (
-            err.type === "entity.parse.failed" ||
-            (
-                err instanceof SyntaxError &&
-                err.status === 400 &&
-                Object.prototype.hasOwnProperty.call(err, "body")
-            )
+            err instanceof SyntaxError &&
+            err.status === 400 &&
+            Object.prototype.hasOwnProperty.call(err, "body")
         );
 
     // Avoid logging the original parser error because it may contain the raw request body.
@@ -19,18 +19,14 @@ const errorMiddleware = (err, req, res, next) => {
             name: "SyntaxError",
             message: "Malformed JSON request body",
             method: req.method,
-            url: req.originalUrl
+            url: req.originalUrl,
         }, "Request error");
     } else {
         logger.error({
             err,
             method: req.method,
-            url: req.originalUrl
+            url: req.originalUrl,
         }, "Request error");
-    }
-
-    if (res.headersSent) {
-        return next(err);
     }
 
     const statusCode = err?.statusCode || err?.status || 500;
@@ -55,7 +51,7 @@ const errorMiddleware = (err, req, res, next) => {
 
     res.status(finalStatusCode).json({
         success: false,
-        message
+        message,
     });
 };
 
